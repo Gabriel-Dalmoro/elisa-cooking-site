@@ -1,6 +1,11 @@
 # Booking in the app (no more Google Calendar, no more n8n): design
 
 Status: **alpha built 30 Nov 2026** on branch `feat/nov30-booking` (steps 1–3 below; n8n untouched).
+
+**On the live site, booking is PAUSED** (`src/lib/features.ts`): the booking page shows « Bientôt
+disponible », Demandes and Disponibilités are greyed out with a « Bientôt » tag, nothing is saved
+from the simulator and no slot can be held. Previews keep everything on, in test mode. To switch it
+on for real once n8n can be turned off safely: set `BOOKING_LIVE=1` in Vercel (Production) and redeploy.
 Clashes A and B settled by Gabriel: avance-immédiate bookings are confirmed by Elisa; « Payé » is ticked by Elisa
 until Abby's invoice status can be read.
 

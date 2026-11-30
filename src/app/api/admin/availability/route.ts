@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { bookingPausedResponse } from '@/lib/features';
 import { requireStaff } from '@/lib/auth';
 import { listStaff } from '@/lib/db/staff';
 import { addTimeOff, listAvailability, listTimeOff, removeTimeOff, setAvailability, todayParis } from '@/lib/db/booking';
@@ -34,6 +35,8 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
+    const paused = bookingPausedResponse();
+    if (paused) return paused;
     const { staff, denied } = await requireStaff();
     if (denied) return denied;
     try {
@@ -48,6 +51,8 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+    const paused = bookingPausedResponse();
+    if (paused) return paused;
     const { staff, denied } = await requireStaff();
     if (denied) return denied;
     try {
@@ -64,6 +69,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+    const paused = bookingPausedResponse();
+    if (paused) return paused;
     const { staff, denied } = await requireStaff();
     if (denied) return denied;
     try {

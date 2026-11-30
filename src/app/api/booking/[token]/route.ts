@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { bookingLive, bookingPausedResponse } from '@/lib/features';
 import { bookableDaysFor, EVERY_WEEKS, getLeadByToken, holdSlot, holdsForLeads, releaseExpiredHolds, type LeadFrequency } from '@/lib/db/booking';
 import { sendEmail, slotHeldClientEmail, slotHeldEmail } from '@/lib/email';
 import { isTestEnvironment } from '@/lib/testMode';
@@ -14,6 +15,8 @@ const FREQS: LeadFrequency[] = ['once', 'weekly', 'biweekly', 'monthly'];
 const frDate = (iso: string) => new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
 
 export async function GET(req: NextRequest, { params }: Params) {
+    // Paused on the live site: the page shows « bientôt disponible », without looking the link up
+    if (!bookingLive()) return NextResponse.json({ paused: true });
     try {
         const { token } = await params;
         const lead = await getLeadByToken(token);
@@ -45,6 +48,8 @@ export async function GET(req: NextRequest, { params }: Params) {
 }
 
 export async function POST(req: NextRequest, { params }: Params) {
+    const paused = bookingPausedResponse();
+    if (paused) return paused;
     try {
         const { token } = await params;
         const lead = await getLeadByToken(token);

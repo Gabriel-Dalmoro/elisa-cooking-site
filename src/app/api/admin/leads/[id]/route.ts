@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { bookingPausedResponse } from '@/lib/features';
 import { requireOwner } from '@/lib/auth';
 import { assertLeadEditable, confirmHold, getLead, markHoldPaid, releaseHold, saveLeadNotes, setLeadLost } from '@/lib/db/booking';
 
@@ -8,6 +9,8 @@ import { assertLeadEditable, confirmHold, getLead, markHoldPaid, releaseHold, sa
  *   lost · reopen · notes { notes }
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+    const paused = bookingPausedResponse();
+    if (paused) return paused;
     const denied = await requireOwner();
     if (denied) return denied;
     try {

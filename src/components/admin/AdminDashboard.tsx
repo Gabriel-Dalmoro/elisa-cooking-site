@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, Check, Navigation, Pencil, Star } from 'lucide-react';
 import { navFor, pinnablePages, type NavItem } from '@/lib/adminNav';
 import { useShortcuts } from './ShortcutsContext';
+import { SoonBadge, usePausedModules } from './FeatureContext';
 import { useToast } from './useToast';
 
 // One colour per group, the same everywhere
@@ -32,6 +33,8 @@ export default function AdminDashboard({
     const role = isOwner ? 'owner' : 'chef';
     const firstName = displayName?.split(/\s+/)[0];
     const { shortcuts, save } = useShortcuts();
+    const paused = usePausedModules();
+    const soon = (item: NavItem) => (paused.includes(item.module) ? <SoonBadge /> : null);
     const [editing, setEditing] = useState(false);
     const { showToast, toastElement } = useToast();
     // Today's date, written in the browser (avoids a server/browser mismatch)
@@ -60,7 +63,7 @@ export default function AdminDashboard({
             </span>
             <span className="min-w-0 flex-1 space-y-1">
                 <span className="flex items-center justify-between gap-2">
-                    <span className="font-serif font-semibold text-xl text-stone-900">{item.label}</span>
+                    <span className="flex items-center gap-2 min-w-0"><span className="font-serif font-semibold text-xl text-stone-900">{item.label}</span>{soon(item)}</span>
                     <ArrowRight className="w-4 h-4 text-stone-300 group-hover:text-[#E1567A] group-hover:translate-x-0.5 transition-all shrink-0" />
                 </span>
                 <span className="block text-sm text-stone-500 leading-relaxed">{item.description}</span>
@@ -77,7 +80,7 @@ export default function AdminDashboard({
                     <item.icon className="w-[18px] h-[18px]" strokeWidth={1.75} />
                 </span>
                 <span className="min-w-0 flex-1 text-left">
-                    <span className="block text-[15px] font-semibold text-stone-900">{item.label}</span>
+                    <span className="flex items-center gap-2 text-[15px] font-semibold text-stone-900">{item.label}{soon(item)}</span>
                     <span className="block t-meta text-[13px] leading-snug">{item.description}</span>
                 </span>
             </>

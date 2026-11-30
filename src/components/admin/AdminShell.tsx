@@ -7,6 +7,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { ChevronsLeft, ChevronsRight, LogOut, Menu, X } from 'lucide-react';
 import { bottomTabsFor, isActive, navFor, type StaffRole } from '@/lib/adminNav';
 import { ShortcutsProvider, useShortcuts } from './ShortcutsContext';
+import { SoonBadge, usePausedModules } from './FeatureContext';
+import FeedbackFooter from './FeedbackFooter';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 import { getBuildInfo } from '@/lib/version';
 
@@ -32,6 +34,7 @@ export default function AdminShell(props: ShellProps) {
 function Frame({ role, displayName, businessName, children }: ShellProps & { role: StaffRole }) {
     const pathname = usePathname() || '';
     const { shortcuts } = useShortcuts();
+    const paused = usePausedModules();
     const router = useRouter();
     const [collapsed, setCollapsed] = useState(false);
     const [drawer, setDrawer] = useState(false);
@@ -77,7 +80,8 @@ function Frame({ role, displayName, businessName, children }: ShellProps & { rol
                                 }`}
                             >
                                 <item.icon className={`w-[18px] h-[18px] shrink-0 ${active ? 'text-[#E1567A]' : 'text-stone-400'}`} strokeWidth={1.9} />
-                                {!compact && <span className="truncate">{item.label}</span>}
+                                {!compact && <span className="truncate flex-1">{item.label}</span>}
+                                {!compact && paused.includes(item.module) && <SoonBadge />}
                             </Link>
                         );
                     })}
@@ -156,6 +160,7 @@ function Frame({ role, displayName, businessName, children }: ShellProps & { rol
             {/* The page */}
             <div className={`pt-14 pb-20 lg:pt-0 lg:pb-0 transition-[padding] duration-200 ${collapsed ? 'lg:pl-[76px]' : 'lg:pl-64'}`}>
                 {children}
+                <FeedbackFooter />
             </div>
 
             {/* Phone / tablet: the 4 most-used pages */}

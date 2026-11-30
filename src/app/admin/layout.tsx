@@ -3,6 +3,8 @@ import { listStaff } from '@/lib/db/staff';
 import AdminShell from '@/components/admin/AdminShell';
 import { StaffProvider, ChefSummary } from '@/components/admin/StaffContext';
 import PreviewViewAs from '@/components/admin/PreviewViewAs';
+import { PausedModulesProvider } from '@/components/admin/FeatureContext';
+import { bookingLive } from '@/lib/features';
 
 // Who is signed in changes per request
 export const dynamic = 'force-dynamic';
@@ -36,9 +38,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                 chefs
             }}
         >
-            <AdminShell role={staff?.role || null} displayName={staff?.displayName || null} businessName="Elisa Batch Cooking">
-                {children}
-            </AdminShell>
+            <PausedModulesProvider value={bookingLive() ? [] : ['booking']}>
+                <AdminShell role={staff?.role || null} displayName={staff?.displayName || null} businessName="Elisa Batch Cooking">
+                    {children}
+                </AdminShell>
+            </PausedModulesProvider>
             <PreviewViewAs />
         </StaffProvider>
     );

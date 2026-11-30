@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { bookingPausedResponse } from '@/lib/features';
 import { requireOwner } from '@/lib/auth';
 import { deleteTestData, listLeadsWithHolds } from '@/lib/db/booking';
 import { isTestEnvironment } from '@/lib/testMode';
@@ -22,6 +23,8 @@ export async function GET() {
 
 /** DELETE ?test=1 (Elisa, previews only) → removes every test lead and what confirming them created. */
 export async function DELETE(req: NextRequest) {
+    const paused = bookingPausedResponse();
+    if (paused) return paused;
     const denied = await requireOwner();
     if (denied) return denied;
     if (!isTestEnvironment() || req.nextUrl.searchParams.get('test') !== '1') {

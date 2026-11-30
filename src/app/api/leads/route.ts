@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { bookingLive } from '@/lib/features';
 import { createLead, leadFromSimulator } from '@/lib/db/booking';
 import { newLeadEmail, sendEmail } from '@/lib/email';
 
@@ -8,6 +9,8 @@ import { newLeadEmail, sendEmail } from '@/lib/email';
  * here never blocks the client.
  */
 export async function POST(req: NextRequest) {
+    // Booking paused on the live site: leads stay in n8n / the Google Sheet only for now
+    if (!bookingLive()) return NextResponse.json({ success: true, paused: true });
     try {
         const text = await req.text();
         if (text.length > 30_000) return NextResponse.json({ error: 'Trop volumineux' }, { status: 413 });
