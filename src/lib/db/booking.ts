@@ -134,6 +134,9 @@ export async function createLead(fields: NonNullable<ReturnType<typeof leadFromS
     const { data, error } = await db().from('leads')
         .insert({ ...fields, business_id: BUSINESS_ID, token: randomBytes(18).toString('base64url'), is_test: isTestEnvironment() })
         .select('*').single();
+    if (error && /is_test/.test(error.message || '')) {
+        throw new Error('La base date d’avant le mode test : relancez la migration 012 dans Supabase (elle ajoute la colonne is_test).');
+    }
     if (error) fail('Enregistrement du lead impossible', error);
     return rowToLead(data);
 }

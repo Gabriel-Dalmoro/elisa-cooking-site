@@ -33,20 +33,37 @@ export default function AdminDashboard({
         setToday(text.charAt(0).toUpperCase() + text.slice(1));
     }, []);
 
+    // Pages by how often they're used: daily ones big, regular ones as rows, occasional ones quiet
     const groups = navFor(isOwner ? 'owner' : 'chef').filter(g => g.title);
+    const pages = groups.flatMap(g => g.items.map(item => ({ item, group: g.id })));
+    const daily = pages.filter(p => p.item.use === 'daily');
+    const regular = pages.filter(p => p.item.use === 'regular');
+    const occasional = pages.filter(p => p.item.use === 'occasional');
 
-    const card = (item: NavItem, tint: string) => (
-        <Link key={item.href} href={item.href} className="group rounded-2xl border border-stone-200 bg-white p-5 hover:border-stone-300 hover:shadow-[0_8px_30px_-12px_rgba(0,0,0,0.12)] transition-all flex gap-4">
-            <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${tint}`}>
+    const bigCard = ({ item, group }: { item: NavItem; group: string }) => (
+        <Link key={item.href} href={item.href} className="group rounded-3xl border border-stone-200 bg-white p-6 hover:border-stone-300 hover:shadow-[0_8px_30px_-12px_rgba(0,0,0,0.12)] transition-all flex gap-5">
+            <span className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${GROUP_TINT[group] || 'bg-stone-100 text-stone-600'}`}>
                 <item.icon className="w-5 h-5" strokeWidth={1.75} />
             </span>
             <span className="min-w-0 flex-1 space-y-1">
                 <span className="flex items-center justify-between gap-2">
-                    <span className="font-serif font-semibold text-lg text-stone-900">{item.label}</span>
+                    <span className="font-serif font-semibold text-xl text-stone-900">{item.label}</span>
                     <ArrowRight className="w-4 h-4 text-stone-300 group-hover:text-[#E1567A] group-hover:translate-x-0.5 transition-all shrink-0" />
                 </span>
                 <span className="block text-sm text-stone-500 leading-relaxed">{item.description}</span>
             </span>
+        </Link>
+    );
+    const row = ({ item, group }: { item: NavItem; group: string }, quiet = false) => (
+        <Link key={item.href} href={item.href} className="group flex items-center gap-4 px-5 py-3.5 hover:bg-stone-50 transition-colors">
+            <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${quiet ? 'bg-stone-100 text-stone-500' : GROUP_TINT[group] || 'bg-stone-100 text-stone-600'}`}>
+                <item.icon className="w-[18px] h-[18px]" strokeWidth={1.75} />
+            </span>
+            <span className="min-w-0 flex-1">
+                <span className={`block text-[15px] ${quiet ? 'font-medium text-stone-700' : 'font-semibold text-stone-900'}`}>{item.label}</span>
+                <span className="block t-meta text-[13px] leading-snug">{item.description}</span>
+            </span>
+            <ArrowRight className="w-4 h-4 text-stone-300 group-hover:text-[#E1567A] transition-colors shrink-0" />
         </Link>
     );
 
@@ -88,14 +105,31 @@ export default function AdminDashboard({
                     </span>
                 </Link>
 
-                {groups.map(group => (
-                    <section key={group.id} className="space-y-3">
-                        <h2 className="t-label px-1">{group.title}</h2>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            {group.items.map(item => card(item, GROUP_TINT[group.id] || 'bg-stone-100 text-stone-600'))}
-                        </div>
-                    </section>
-                ))}
+                <section className="space-y-3">
+                    <h2 className="t-label px-1">Au quotidien</h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {daily.filter(p => p.item.href !== '/admin' && p.item.href !== '/admin/aujourd-hui').map(bigCard)}
+                    </div>
+                </section>
+
+                <div className={`grid grid-cols-1 gap-6 ${occasional.length > 0 ? 'lg:grid-cols-2' : ''}`}>
+                    {regular.length > 0 && (
+                        <section className="space-y-3">
+                            <h2 className="t-label px-1">Chaque semaine</h2>
+                            <div className="rounded-3xl border border-stone-200 bg-white divide-y divide-stone-100 overflow-hidden">
+                                {regular.map(p => row(p))}
+                            </div>
+                        </section>
+                    )}
+                    {occasional.length > 0 && (
+                        <section className="space-y-3">
+                            <h2 className="t-label px-1">De temps en temps</h2>
+                            <div className="rounded-3xl border border-stone-200 bg-white/60 divide-y divide-stone-100 overflow-hidden">
+                                {occasional.map(p => row(p, true))}
+                            </div>
+                        </section>
+                    )}
+                </div>
             </div>
         </div>
     );

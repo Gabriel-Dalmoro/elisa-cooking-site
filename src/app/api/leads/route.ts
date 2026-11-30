@@ -27,7 +27,9 @@ export async function POST(req: NextRequest) {
         }
         return NextResponse.json({ success: true });
     } catch (error) {
-        console.error('[leads] not saved:', error instanceof Error ? error.message : error);
-        return NextResponse.json({ error: 'Enregistrement impossible' }, { status: 500 });
+        const message = error instanceof Error ? error.message : String(error);
+        console.error('[leads] not saved:', message);
+        // The reason is safe to show (no data): it tells what to fix, e.g. a migration to run
+        return NextResponse.json({ error: message }, { status: 500 });
     }
 }
