@@ -8,6 +8,7 @@ import { createGoogleCalendarEvent } from '@/lib/googleCalendar';
 import { getParisUtcOffset } from '@/lib/dateUtils';
 import { requireOwner, requireStaff } from '@/lib/auth';
 import { canAccessClient, clientForStaff, forbidden, isOwner } from '@/lib/access';
+import { isTestEnvironment } from '@/lib/testMode';
 
 function errorMessage(error: unknown, fallback: string): string {
     return error instanceof Error ? error.message : fallback;
@@ -133,8 +134,9 @@ export async function POST(req: NextRequest) {
             }
         }
 
-        // A chef's session: stored in the app only, never in Elisa's Google Calendar
-        if (body.bookingDateIso && body.timeSlot && assignedTo) {
+        // A chef's session: stored in the app only, never in Elisa's Google Calendar.
+        // Test mode (previews): Google Calendar is read-only, so Elisa's bookings are app-only too.
+        if (body.bookingDateIso && body.timeSlot && (assignedTo || isTestEnvironment())) {
             if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.bookingDateIso)) || !['Matin', 'Après-midi'].includes(body.timeSlot)) {
                 return NextResponse.json({ error: 'Créneau invalide' }, { status: 400 });
             }

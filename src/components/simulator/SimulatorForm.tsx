@@ -22,6 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import TimeSavingsVisualizer from "@/components/simulator/TimeSavingsVisualizer";
 import { SiteConfig } from "@/lib/googleSheets";
 import type { LeadMenuFields } from "@/lib/leadMenu";
+import { isLiveSiteHost } from '@/lib/testMode';
 
 interface SimulatorFormProps {
     promoConfig: SiteConfig | null;
@@ -306,6 +307,8 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
                 people_count: people,
                 is_subscribed: appliedGiftCard ? false : isSubscribed,
                 frequency_label: frequencyLabel,
+                // Machine-readable rhythm for the app's own booking (n8n ignores it)
+                frequency_key: appliedGiftCard || !isSubscribed ? 'once' : frequency,
                 engagement_type: engagementLabel,
                 total_price: appliedGiftCard ? "0€ (Cadeau)" : `${formatPrice(calculation.finalPocketCost)}€`,
                 billed_total: appliedGiftCard ? "0€ (Cadeau)" : `${formatPrice(calculation.amountToPayElisa)}€`,
@@ -342,15 +345,35 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
             const testUrl = 'https://n8n-production-ced7.up.railway.app/webhook-test/lead-submit';
             const webhookUrl = isTestMode ? testUrl : productionUrl;
 
-            const response = await fetch(webhookUrl, {
+            // Only the live site triggers the n8n automations (Sheet, e-mails, Google Calendar booking).
+            // On a preview the lead is only saved in the app, to test the new booking without side effects.
+            const live = typeof window !== 'undefined' && isLiveSiteHost(window.location.hostname);
+
+            // Also saved in the app (Leads page, booking). Live site: in parallel with n8n, never blocking
+            // the client. Preview: waited for, and any failure shown, so a test never fails silently.
+            const saveLead = fetch('/api/leads', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify(payload),
+                keepalive: true
             });
+            if (live) {
+                saveLead.catch(() => undefined);
+            } else {
+                const saved = await saveLead.then(async r => (r.ok ? null : ((await r.json().catch(() => ({}))).error || `erreur ${r.status}`))).catch(e => String(e));
+                if (saved) alert(`Aperçu de test : le lead n'a pas été enregistré dans l'app (${saved}).`);
+            }
+            const response = live
+                ? await fetch(webhookUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                })
+                : { ok: true };
 
             if (response.ok) {
-                // Redeem the gift card if one was applied
-                if (appliedGiftCard) {
+                // Redeem the gift card if one was applied (live site only)
+                if (appliedGiftCard && live) {
                     await fetch("/api/gift-card/redeem", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },

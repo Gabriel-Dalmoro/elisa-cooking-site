@@ -215,7 +215,7 @@ export default function CombinedGroceryPage() {
     return (
         <div className="min-h-screen bg-[#FAFAF9] text-stone-800 pb-28 font-sans">
             <AdminPageHeader
-                title="Courses groupées"
+                title="Liste de courses"
                 backHref="/admin"
             />
 

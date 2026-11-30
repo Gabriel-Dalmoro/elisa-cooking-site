@@ -30,7 +30,7 @@ export function useToast(durationMs = 3500) {
     }, [durationMs]);
 
     const toastElement = toast ? (
-        <div className="fixed bottom-6 right-6 left-6 sm:left-auto z-50 animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="fixed bottom-24 lg:bottom-6 right-6 left-6 sm:left-auto z-50 animate-in fade-in slide-in-from-bottom-4 duration-200">
             <div className="bg-stone-900/95 backdrop-blur-md text-white px-4 py-3 rounded-2xl shadow-xl border border-stone-800 flex items-center gap-3 text-xs sm:text-sm font-semibold sm:max-w-md ml-auto">
                 <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${ICONS[toast.icon].wrapper}`}>
                     {ICONS[toast.icon].node}

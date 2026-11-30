@@ -1,6 +1,7 @@
 import { google } from 'googleapis';
 import { ClientProfile } from './types/cooking-ops';
 import { getWeekBounds, getParisDateTimeInfo, getParisUtcOffset } from './dateUtils';
+import { isTestEnvironment, TEST_MODE_MESSAGE } from './testMode';
 
 export interface CalendarBookingMatch {
     gcalEventId: string;
@@ -397,6 +398,7 @@ export async function createGoogleCalendarEvent(session: {
     personCount?: number;
     notes?: string;
 }): Promise<{ success: boolean; eventId?: string; error?: string }> {
+    if (isTestEnvironment()) return { success: false, error: TEST_MODE_MESSAGE };
     try {
         const calendar = getGoogleCalendarClient();
         if (!calendar) {
@@ -448,6 +450,7 @@ export async function createGoogleCalendarEvent(session: {
  * An event that is already gone counts as success (410/404).
  */
 export async function deleteGoogleCalendarEvent(eventId: string): Promise<{ success: boolean; error?: string }> {
+    if (isTestEnvironment()) return { success: false, error: TEST_MODE_MESSAGE };
     try {
         const calendar = getGoogleCalendarClient();
         if (!calendar) {
