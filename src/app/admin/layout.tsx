@@ -1,6 +1,6 @@
 import { getCurrentStaff } from '@/lib/auth';
 import { listStaff } from '@/lib/db/staff';
-import { AppHeader } from '@/components/layout/AppHeader';
+import AdminShell from '@/components/admin/AdminShell';
 import { StaffProvider, ChefSummary } from '@/components/admin/StaffContext';
 import PreviewViewAs from '@/components/admin/PreviewViewAs';
 
@@ -8,8 +8,8 @@ import PreviewViewAs from '@/components/admin/PreviewViewAs';
 export const dynamic = 'force-dynamic';
 
 /**
- * Every admin page: the brand header (« Admin » for Elisa, « Chef · Lucas » for a chef)
- * and who is signed in, so pages can hide what a chef can't use (the server enforces it anyway).
+ * Every admin page: the app frame (left menu, phone top and bottom bars) and who is signed in,
+ * so pages can hide what a chef can't use (the server enforces it anyway).
  */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
     const staff = await getCurrentStaff();
@@ -26,8 +26,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         }
     }
 
-    const label = staff?.role === 'chef' ? `Chef · ${(staff.displayName || '').split(/\s+/)[0] || 'Chef'}` : 'Admin';
-
     return (
         <StaffProvider
             value={{
@@ -38,8 +36,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                 chefs
             }}
         >
-            <AppHeader space="admin" label={label} />
-            {children}
+            <AdminShell role={staff?.role || null} displayName={staff?.displayName || null} businessName="Elisa Batch Cooking">
+                {children}
+            </AdminShell>
             <PreviewViewAs />
         </StaffProvider>
     );

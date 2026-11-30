@@ -3,10 +3,10 @@ import { Geist, Geist_Mono, Dancing_Script, Playfair_Display } from "next/font/g
 import "./globals.css";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { SiteFrame } from "@/components/layout/SiteFrame";
 import { PromoBanner } from "@/components/layout/PromoBanner";
 import { Suspense } from "react";
 import { getSiteConfig } from "@/lib/googleSheets";
-import { cn } from "@/lib/utils";
 import { Analytics } from "@vercel/analytics/react";
 import { MicrosoftClarity } from "@/components/analytics/MicrosoftClarity";
 
@@ -130,17 +130,18 @@ export default async function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${fontHandwriting.variable} ${fontSerif.variable} antialiased selection:bg-brand-rose/20 ${hasPromo ? 'has-promo' : ''}`}
       >
-        {hasPromo && (
-          <Suspense fallback={null}>
-            <PromoBanner config={config!} />
-          </Suspense>
-        )}
-        <Navbar />
-        <div className={cn("transition-all duration-300", hasPromo ? "pt-[19rem] lg:pt-40" : "pt-20")}>
-
+        <SiteFrame
+          hasPromo={Boolean(hasPromo)}
+          promo={hasPromo ? (
+            <Suspense fallback={null}>
+              <PromoBanner config={config!} />
+            </Suspense>
+          ) : null}
+          navbar={<Navbar />}
+          footer={<Footer />}
+        >
           {children}
-        </div>
-        <Footer />
+        </SiteFrame>
         <Analytics />
         <MicrosoftClarity />
       </body>

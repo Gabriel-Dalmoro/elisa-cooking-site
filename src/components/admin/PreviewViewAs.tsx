@@ -25,7 +25,7 @@ export default function PreviewViewAs() {
     };
 
     return (
-        <div className="fixed bottom-24 left-3 z-50 print:hidden">
+        <div className="fixed bottom-24 left-3 lg:left-auto lg:right-4 lg:bottom-4 z-50 print:hidden">
             <label className="flex items-center gap-2 bg-stone-900 text-white rounded-full pl-3 pr-1.5 py-1.5 shadow-xl text-[11px] font-semibold">
                 <Eye className="w-3.5 h-3.5 text-amber-300" />
                 Aperçu · voir comme

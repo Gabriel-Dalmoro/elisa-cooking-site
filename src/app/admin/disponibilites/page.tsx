@@ -38,10 +38,11 @@ export default function AvailabilityPage() {
             const res = await fetch('/api/admin/availability', { cache: 'no-store' });
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Chargement impossible');
-            setTeam(data.team);
-            setRows(data.availability);
-            setTimeOff(data.timeOff);
-            setSelected(prev => prev || data.team.find((m: Member) => m.role === 'owner')?.userId || data.team[0]?.userId || '');
+            const team: Member[] = data.team || [];
+            setTeam(team);
+            setRows(data.availability || []);
+            setTimeOff(data.timeOff || []);
+            setSelected(prev => prev || team.find(m => m.role === 'owner')?.userId || team[0]?.userId || '');
             setError(null);
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Chargement impossible');

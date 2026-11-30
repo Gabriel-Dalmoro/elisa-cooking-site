@@ -321,7 +321,7 @@ export default function CombinedGroceryList({ list, saved, savedEdits, extras, o
             })}
 
             {/* Always at hand while shopping */}
-            <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 shadow-2xl px-4 py-3">
+            <div className="fixed bottom-16 lg:bottom-0 inset-x-0 lg:left-[var(--admin-nav-w,0px)] z-30 bg-white/95 backdrop-blur-md border-t border-stone-200 shadow-2xl px-4 py-3">
                 <div className="max-w-3xl mx-auto flex items-center gap-2">
                     <div className="flex-1 min-w-0 text-[11px] text-stone-600 leading-tight">
                         {isDirty ? <strong className="text-amber-700">Cases modifiées, pensez à enregistrer</strong> : 'Tout est enregistré'}
