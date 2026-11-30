@@ -66,8 +66,8 @@ ${row('Message', l.message)}
 /** To Elisa: someone just did a price simulation. */
 export function newLeadEmail(l: LeadEmailData, adminUrl: string) {
     return {
-        subject: `Nouveau lead : ${l.name}`,
-        html: layout('Nouveau lead', `<h1 style="font-size:20px;margin:0 0 8px;">Nouveau lead : ${esc(l.name)}</h1>${leadTable(l)}
+        subject: `Nouvelle demande : ${l.name}`,
+        html: layout("Nouvelle demande", `<h1 style="font-size:20px;margin:0 0 8px;">Nouvelle demande : ${esc(l.name)}</h1>${leadTable(l)}
 <p style="margin:20px 0 0;"><a href="${esc(adminUrl)}" style="background:#E1567A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600;">Voir dans l’admin</a></p>`)
     };
 }

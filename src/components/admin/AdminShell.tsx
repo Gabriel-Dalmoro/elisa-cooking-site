@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { ChevronsLeft, ChevronsRight, LogOut, Menu, X } from 'lucide-react';
 import { bottomTabsFor, isActive, navFor, type StaffRole } from '@/lib/adminNav';
+import { ShortcutsProvider, useShortcuts } from './ShortcutsContext';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 import { getBuildInfo } from '@/lib/version';
 
@@ -16,15 +17,21 @@ const COLLAPSE_KEY = 'admin-nav-collapsed';
  * remembered in this browser), and on a phone a top bar with the menu and a bottom bar with the
  * 4 most-used pages. The login page has no frame.
  */
-export default function AdminShell({
-    role, displayName, businessName, children
-}: {
-    role: StaffRole | null;
-    displayName: string | null;
-    businessName: string;
-    children: React.ReactNode;
-}) {
+type ShellProps = { role: StaffRole | null; displayName: string | null; businessName: string; children: React.ReactNode };
+
+export default function AdminShell(props: ShellProps) {
     const pathname = usePathname() || '';
+    if (!props.role || pathname.startsWith('/admin/login')) return <>{props.children}</>;
+    return (
+        <ShortcutsProvider role={props.role}>
+            <Frame {...props} role={props.role} />
+        </ShortcutsProvider>
+    );
+}
+
+function Frame({ role, displayName, businessName, children }: ShellProps & { role: StaffRole }) {
+    const pathname = usePathname() || '';
+    const { shortcuts } = useShortcuts();
     const router = useRouter();
     const [collapsed, setCollapsed] = useState(false);
     const [drawer, setDrawer] = useState(false);
@@ -42,10 +49,8 @@ export default function AdminShell({
         });
     };
 
-    if (!role || pathname.startsWith('/admin/login')) return <>{children}</>;
-
     const groups = navFor(role);
-    const tabs = bottomTabsFor(role);
+    const tabs = bottomTabsFor(role, shortcuts);
     const firstName = displayName?.split(/\s+/)[0] || (role === 'owner' ? 'Elisa' : 'Chef');
 
     const logout = async () => {

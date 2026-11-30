@@ -466,7 +466,7 @@ export default function TodayOperationsPage() {
                                 <ShoppingCart className="w-5 h-5 text-emerald-700" />
                             </span>
                             <span>
-                                <span className="block text-sm font-bold text-stone-900">Courses groupées</span>
+                                <span className="block text-sm font-bold text-stone-900">Liste de courses</span>
                                 <span className="block text-xs text-stone-600">Une seule liste pour les {shoppableIds.length} clients de ce jour</span>
                             </span>
                         </span>

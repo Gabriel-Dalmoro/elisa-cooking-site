@@ -98,16 +98,26 @@ create table if not exists public.booking_holds (
 create index if not exists idx_holds_slot on public.booking_holds(date, time_slot) where status = 'held';
 create index if not exists idx_holds_lead on public.booking_holds(lead_id);
 
+-- 6. Each person's own choices in the admin: « Mes raccourcis » on the home page and phone bar
+--    (saved with the account, so they follow from phone to computer). null = the defaults.
+create table if not exists public.staff_preferences (
+    staff_id uuid primary key references public.staff(user_id) on delete cascade,
+    shortcuts text[],
+    updated_at timestamptz not null default now()
+);
+
 -- RLS: on, no policies (server only), and nothing for anonymous visitors
 alter table public.businesses enable row level security;
 alter table public.leads enable row level security;
 alter table public.chef_availability enable row level security;
 alter table public.chef_time_off enable row level security;
 alter table public.booking_holds enable row level security;
+alter table public.staff_preferences enable row level security;
 revoke all on table public.businesses from anon;
 revoke all on table public.leads from anon;
 revoke all on table public.chef_availability from anon;
 revoke all on table public.chef_time_off from anon;
 revoke all on table public.booking_holds from anon;
+revoke all on table public.staff_preferences from anon;
 
 commit;

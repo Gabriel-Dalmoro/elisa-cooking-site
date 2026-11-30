@@ -94,13 +94,13 @@ export default function LeadsPage() {
     };
 
     const clearTests = async () => {
-        if (!(await confirm({ title: 'Supprimer les données de test ?', description: 'Les leads de test, leurs créneaux, et les clients « TEST · » créés en les confirmant (avec leurs séances) sont supprimés. Les vraies données ne sont pas touchées.', confirmLabel: 'Supprimer', tone: 'danger' }))) return;
+        if (!(await confirm({ title: 'Supprimer les données de test ?', description: 'Les demandes de test, leurs créneaux, et les clients « TEST · » créés en les confirmant (avec leurs séances) sont supprimés. Les vraies données ne sont pas touchées.', confirmLabel: 'Supprimer', tone: 'danger' }))) return;
         setBusy(true);
         try {
             const res = await fetch('/api/admin/leads?test=1', { method: 'DELETE' });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data.error || 'Suppression impossible');
-            showToast(`${data.leads} lead(s) et ${data.clients} client(s) de test supprimés`, 'check');
+            showToast(`${data.leads} demande(s) et ${data.clients} client(s) de test supprimés`, 'check');
             await load();
         } catch (e) {
             showToast(e instanceof Error ? e.message : 'Suppression impossible', 'error');
@@ -115,13 +115,13 @@ export default function LeadsPage() {
 
     return (
         <div className="min-h-screen bg-[#FAFAF9] text-stone-800 pb-28">
-            <AdminPageHeader title="Leads" />
+            <AdminPageHeader title="Demandes" />
             <main className="max-w-5xl mx-auto px-4 space-y-8">
                 {error && <div className="bg-red-50 text-red-700 border border-red-200 p-4 rounded-2xl text-sm">{error}</div>}
                 {testMode && (
                     <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950 flex flex-col sm:flex-row sm:items-center gap-3">
                         <p className="flex-1">
-                            <strong>Aperçu de test.</strong> Rien n’est envoyé à n8n, à Google Calendar ni par e-mail. Les simulations faites ici créent des leads <strong>TEST</strong>; les vrais leads sont en lecture seule.
+                            <strong>Aperçu de test.</strong> Rien n’est envoyé à n8n, à Google Calendar ni par e-mail. Les simulations faites ici créent des demandes <strong>TEST</strong>; les vraies demandes sont en lecture seule.
                         </p>
                         <Button size="sm" variant="outline" disabled={busy} onClick={clearTests} className="rounded-full h-9 bg-white border-violet-300 text-violet-900 shrink-0">Supprimer les données de test</Button>
                     </div>
@@ -129,7 +129,7 @@ export default function LeadsPage() {
                 {!items && !error && <div className="bg-white rounded-3xl p-10 text-center text-stone-500 border border-stone-200">Chargement…</div>}
                 {items && items.length === 0 && (
                     <div className="bg-white rounded-3xl p-10 text-center text-stone-500 border border-stone-200">
-                        Aucun lead pour l’instant. Chaque simulation de prix envoyée depuis le site apparaîtra ici.
+                        Aucune demande pour l’instant. Chaque simulation de prix envoyée depuis le site apparaîtra ici.
                     </div>
                 )}
 
@@ -211,7 +211,7 @@ function LeadDetail({ item, readOnly, busy, nameOf, act, confirm, onCopied }: {
             </DialogHeader>
 
             <div className="space-y-5 pt-2 text-sm">
-                {readOnly && <p className="rounded-xl bg-violet-50 border border-violet-200 text-violet-900 p-3">Vrai lead : lecture seule sur l’aperçu de test.</p>}
+                {readOnly && <p className="rounded-xl bg-violet-50 border border-violet-200 text-violet-900 p-3">Vraie demande : lecture seule sur l’aperçu de test.</p>}
                 <div className="rounded-2xl border border-stone-200 p-3 space-y-2">
                     {lead.phone && <a href={`tel:${lead.phone.replace(/[^0-9+]/g, '')}`} className="flex items-center gap-2 text-stone-900"><Phone className="w-4 h-4 text-stone-400" />{lead.phone}</a>}
                     {lead.email && <a href={`mailto:${lead.email}`} className="flex items-center gap-2 text-stone-800"><Mail className="w-4 h-4 text-stone-400" />{lead.email}</a>}
@@ -294,9 +294,9 @@ function LeadDetail({ item, readOnly, busy, nameOf, act, confirm, onCopied }: {
 
                 {!readOnly && <div className="pt-2 border-t border-stone-100">
                     {lead.status === 'lost' || lead.status === 'expired' ? (
-                        <button type="button" disabled={busy} onClick={() => act(lead, { action: 'reopen' }, 'Lead remis en « Nouveau »')} className="text-xs text-stone-600 underline">Remettre en « Nouveau »</button>
+                        <button type="button" disabled={busy} onClick={() => act(lead, { action: 'reopen' }, 'Demande remise en « Nouveau »')} className="text-xs text-stone-600 underline">Remettre en « Nouveau »</button>
                     ) : lead.status !== 'confirmed' && (
-                        <button type="button" disabled={busy} onClick={() => act(lead, { action: 'lost' }, 'Lead marqué perdu')} className="text-xs text-stone-500 underline">Marquer comme perdu</button>
+                        <button type="button" disabled={busy} onClick={() => act(lead, { action: 'lost' }, 'Demande marquée perdue')} className="text-xs text-stone-500 underline">Marquer comme perdu</button>
                     )}
                 </div>}
             </div>
