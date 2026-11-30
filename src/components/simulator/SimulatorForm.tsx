@@ -22,6 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import TimeSavingsVisualizer from "@/components/simulator/TimeSavingsVisualizer";
 import { SiteConfig } from "@/lib/googleSheets";
 import type { LeadMenuFields } from "@/lib/leadMenu";
+import { isLiveSiteHost } from '@/lib/testMode';
 
 interface SimulatorFormProps {
     promoConfig: SiteConfig | null;
@@ -352,15 +353,20 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
                 keepalive: true
             }).catch(() => undefined);
 
-            const response = await fetch(webhookUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
+            // Only the live site triggers the n8n automations (Sheet, e-mails, Google Calendar booking).
+            // On a preview the lead is only saved in the app, to test the new booking without side effects.
+            const live = typeof window !== 'undefined' && isLiveSiteHost(window.location.hostname);
+            const response = live
+                ? await fetch(webhookUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                })
+                : { ok: true };
 
             if (response.ok) {
-                // Redeem the gift card if one was applied
-                if (appliedGiftCard) {
+                // Redeem the gift card if one was applied (live site only)
+                if (appliedGiftCard && live) {
                     await fetch("/api/gift-card/redeem", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },

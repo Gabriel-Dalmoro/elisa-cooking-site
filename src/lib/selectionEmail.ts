@@ -6,6 +6,7 @@ import { chosenVersion } from './diets';
 import { alignSelectionToMenu } from './chosenDishes';
 import { withClientCounts } from './clientCounts';
 import { getStaffMember } from './db/staff';
+import { isTestEnvironment } from './testMode';
 
 /**
  * Email to Elisa when a client sends their dish choices. For a chef's client: to the chef, Elisa in copy.
@@ -154,6 +155,10 @@ export async function sendSelectionEmail(input: {
     baseUrl: string;
 }): Promise<void> {
     const webhookUrl = process.env.N8N_SELECTION_WEBHOOK_URL;
+    if (isTestEnvironment()) {
+        console.warn('[Selection email] test mode: no email sent');
+        return;
+    }
     if (!webhookUrl) {
         console.warn('[Selection email] N8N_SELECTION_WEBHOOK_URL is not set: no email sent');
         return;

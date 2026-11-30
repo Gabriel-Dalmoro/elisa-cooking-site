@@ -1,4 +1,5 @@
 import { google } from 'googleapis';
+import { isTestEnvironment } from './testMode';
 
 export interface Recipe {
     name: string;
@@ -278,6 +279,7 @@ export async function getTestimonials(): Promise<Testimonial[]> {
 }
 
 export async function saveTestimonial(data: { name: string; rating: number; message: string }): Promise<boolean> {
+    if (isTestEnvironment()) return true; // test mode: nothing written to the Sheet
     try {
         const auth = new google.auth.GoogleAuth({
             credentials: {
@@ -391,6 +393,7 @@ export async function getGiftCard(code: string): Promise<GiftCard | null> {
 }
 
 export async function redeemGiftCard(code: string): Promise<boolean> {
+    if (isTestEnvironment()) return true; // test mode: nothing written to the Sheet
     try {
         const auth = new google.auth.GoogleAuth({
             credentials: {
@@ -446,6 +449,7 @@ export async function createGiftCard(data: {
     customText?: string;
     startDate?: string;
 }): Promise<boolean> {
+    if (isTestEnvironment()) return true; // test mode: nothing written to the Sheet
     try {
         const auth = new google.auth.GoogleAuth({
             credentials: {

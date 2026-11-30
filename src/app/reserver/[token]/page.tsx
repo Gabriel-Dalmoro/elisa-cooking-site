@@ -8,6 +8,8 @@ type Freq = 'once' | 'weekly' | 'biweekly' | 'monthly';
 interface Day { date: string; slots: Record<Slot, boolean> }
 interface Hold { date: string; timeSlot: Slot; everyWeeks: number | null; status: 'held' | 'confirmed'; expiresAt: string; avanceImmediate: boolean }
 interface Data {
+    testMode: boolean;
+    readOnly: boolean;
     lead: { firstName: string; frequency: Freq; dishCount: number | null; personCount: number | null; avanceImmediate: boolean | null; status: string };
     hold: Hold | null;
     frequency: Freq;
@@ -130,6 +132,14 @@ export default function BookingPage({ params }: { params: Promise<{ token: strin
                 <p className="text-stone-600">Choisissez votre créneau. Nous venons cuisiner chez vous le matin ou l’après-midi.</p>
             </div>
 
+            {data.testMode && (
+                <div className="bg-violet-50 border border-violet-200 text-violet-900 rounded-2xl p-3 text-sm text-center">
+                    {data.readOnly ? 'Aperçu de test : ce lien est celui d’un vrai client, la réservation est désactivée ici.' : 'Aperçu de test : réservation de test, rien n’est envoyé.'}
+                </div>
+            )}
+            {!data.testMode && data.readOnly && (
+                <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-3 text-sm text-center">Ce lien est un lien de test.</div>
+            )}
             {error && <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-3 text-sm text-center">{error}</div>}
 
             <section className="space-y-2">
@@ -192,7 +202,7 @@ export default function BookingPage({ params }: { params: Promise<{ token: strin
             </section>
 
             <div className="sticky bottom-4 pt-2">
-                <button type="button" disabled={!pick || avance === null || sending} onClick={submit}
+                <button type="button" disabled={!pick || avance === null || sending || data.readOnly} onClick={submit}
                     className="w-full h-14 rounded-full bg-[#E1567A] text-white text-base font-semibold shadow-lg shadow-rose-900/15 disabled:bg-stone-300 disabled:shadow-none flex items-center justify-center gap-2">
                     {sending ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
                     {pick ? `Réserver ${dayLabel(pick.date).toLowerCase()}, ${pick.slot.toLowerCase()}` : 'Choisissez un créneau'}

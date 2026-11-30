@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { bookableDaysFor, EVERY_WEEKS, getLeadByToken, holdSlot, holdsForLeads, releaseExpiredHolds, type LeadFrequency } from '@/lib/db/booking';
 import { sendEmail, slotHeldClientEmail, slotHeldEmail } from '@/lib/email';
+import { isTestEnvironment } from '@/lib/testMode';
 
 /**
  * Public booking page data, reached only through a lead's private token.
@@ -23,6 +24,9 @@ export async function GET(req: NextRequest, { params }: Params) {
         const [days, holds] = await Promise.all([bookableDaysFor(EVERY_WEEKS[frequency]), holdsForLeads([lead.id])]);
         const current = holds.find(h => h.status === 'held' || h.status === 'confirmed') || null;
         return NextResponse.json({
+            // On a preview: test leads can book; a real lead's page is shown read-only
+            testMode: isTestEnvironment(),
+            readOnly: isTestEnvironment() !== lead.isTest,
             lead: {
                 firstName: lead.name.split(/\s+/)[0],
                 frequency: lead.frequency,

@@ -49,11 +49,14 @@ create table if not exists public.leads (
     raw jsonb not null default '{}'::jsonb,   -- the full simulator payload, as sent
     client_id text references public.clients(id) on delete set null,
     notes text,                       -- Elisa's own notes on the lead
+    is_test boolean not null default false,   -- created from a preview: test data, deletable in one click
     status_changed_at timestamptz not null default now(),
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
 create index if not exists idx_leads_business_status on public.leads(business_id, status, created_at desc);
+-- (for a database where an earlier version of this migration already ran)
+alter table public.leads add column if not exists is_test boolean not null default false;
 
 -- 3. When each person cooks: one row per weekday (1 = Monday … 7 = Sunday) and slot they work
 create table if not exists public.chef_availability (

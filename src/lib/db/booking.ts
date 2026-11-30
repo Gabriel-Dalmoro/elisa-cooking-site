@@ -5,6 +5,8 @@ import { createAppSession, listSessions } from './sessions';
 import { addDaysIso, createSeries, ensureSeriesSessions } from './series';
 import { createClient, listClients } from './clients';
 import { getParisDateTimeInfo } from '../dateUtils';
+import { isTestEnvironment } from '../testMode';
+import { deleteClient } from './clients';
 import {
     addDays, bookableDays, freeChefs, isBookable, occurrences, RECURRING_CHECK, WEEKS_SHOWN,
     type AvailabilityInput, type AvailabilityRow, type LiveHold, type Slot, type TimeOffRow
@@ -58,6 +60,7 @@ export interface Lead {
     message: string;
     clientId: string | null;
     notes: string;
+    isTest: boolean; // created from a preview (test data)
     statusChangedAt: string;
     createdAt: string;
 }
@@ -83,7 +86,7 @@ const rowToLead = (r: any): Lead => ({
     isSubscribed: !!r.is_subscribed, frequency: r.frequency, frequencyLabel: r.frequency_label || '',
     priceClient: r.price_client || '', priceBilled: r.price_billed || '', urssafShare: r.urssaf_share || '',
     avanceImmediate: r.avance_immediate, promo: r.promo || '', giftCardCode: r.gift_card_code || '', message: r.message || '',
-    clientId: r.client_id, notes: r.notes || '', statusChangedAt: r.status_changed_at, createdAt: r.created_at
+    clientId: r.client_id, notes: r.notes || '', isTest: !!r.is_test, statusChangedAt: r.status_changed_at, createdAt: r.created_at
 });
 const rowToHold = (r: any): BookingHold => ({
     id: r.id, leadId: r.lead_id, date: r.date, timeSlot: r.time_slot, everyWeeks: r.every_weeks ?? null,
@@ -129,7 +132,7 @@ export function leadFromSimulator(body: Record<string, unknown>) {
 
 export async function createLead(fields: NonNullable<ReturnType<typeof leadFromSimulator>>): Promise<Lead> {
     const { data, error } = await db().from('leads')
-        .insert({ ...fields, business_id: BUSINESS_ID, token: randomBytes(18).toString('base64url') })
+        .insert({ ...fields, business_id: BUSINESS_ID, token: randomBytes(18).toString('base64url'), is_test: isTestEnvironment() })
         .select('*').single();
     if (error) fail('Enregistrement du lead impossible', error);
     return rowToLead(data);
@@ -252,6 +255,7 @@ export async function bookableDaysFor(everyWeeks: 1 | 2 | 4 | null) {
  * A lead has one held slot at most: a new choice replaces the previous one.
  */
 export async function holdSlot(lead: Lead, input: { date: string; timeSlot: Slot; everyWeeks: 1 | 2 | 4 | null; avanceImmediate: boolean }): Promise<BookingHold> {
+    assertLeadEditable(lead);
     if (lead.status === 'confirmed') throw new Error('Votre réservation est déjà confirmée.');
     const today = todayParis();
     const avail = await loadAvailabilityInput(today, addDays(input.date, 7 * 4 * RECURRING_CHECK));
@@ -286,7 +290,9 @@ export interface LeadWithHold { lead: Lead; hold: BookingHold | null; freeChefId
 /** The Leads page: every lead, newest first, with its current (or last) held slot. */
 export async function listLeadsWithHolds(): Promise<LeadWithHold[]> {
     await releaseExpiredHolds();
-    const { data, error } = await db().from('leads').select('*').eq('business_id', BUSINESS_ID).order('created_at', { ascending: false }).limit(300);
+    let query = db().from('leads').select('*').eq('business_id', BUSINESS_ID);
+    if (!isTestEnvironment()) query = query.eq('is_test', false);
+    const { data, error } = await query.order('created_at', { ascending: false }).limit(300);
     if (error) fail('Lecture des leads impossible', error);
     const leads = (data || []).map(rowToLead);
     const holds = await holdsForLeads(leads.map(l => l.id));
@@ -333,6 +339,12 @@ export async function saveLeadNotes(leadId: string, notes: string): Promise<void
 
 /** The lead's client file: the one already linked, else one with the same e-mail or phone, else a new one. */
 async function clientForLead(lead: Lead, chefId: string | null): Promise<ClientProfile> {
+    if (lead.isTest) {
+        return createClient({
+            name: `${TEST_PREFIX}${lead.name}`, phone: lead.phone, email: lead.email, address: lead.address,
+            defaultDishCount: lead.dishCount || 4, personCount: lead.personCount || 2, allergies: [], chefId
+        });
+    }
     if (lead.clientId) {
         const linked = (await listClients()).find(c => c.id === lead.clientId);
         if (linked) return linked;
@@ -394,4 +406,40 @@ export async function confirmHold(holdId: string, input: { chefId: string; paid:
     if (holdError) fail('Confirmation impossible', holdError);
     await setLeadStatus(lead.id, 'confirmed', { client_id: client.id });
     return { clientId: client.id };
+}
+
+// ---------------------------------------------------------------- test data (previews)
+
+export const TEST_PREFIX = 'TEST · ';
+
+/**
+ * Test mode keeps real and test data apart: from a preview only test leads can be acted on
+ * (real ones are read-only there), and the live site never acts on a test lead.
+ */
+export function assertLeadEditable(lead: Lead): void {
+    if (isTestEnvironment() && !lead.isTest) throw new Error('Aperçu de test : les vrais leads sont en lecture seule ici.');
+    if (!isTestEnvironment() && lead.isTest) throw new Error('Lead de test : utilisez l’aperçu pour le tester.');
+}
+
+/**
+ * Deletes everything created by tests: test leads (and their held slots), and the « TEST · »
+ * clients created by confirming them, with their sessions and recurring series.
+ */
+export async function deleteTestData(): Promise<{ leads: number; clients: number }> {
+    const { data, error } = await db().from('leads').select('id, client_id').eq('is_test', true);
+    if (error) fail('Lecture des leads de test impossible', error);
+    const rows = (data || []) as { id: string; client_id: string | null }[];
+    const clientIds = [...new Set(rows.map(r => r.client_id).filter((id): id is string => Boolean(id)))];
+    // Only clients that are clearly test clients (never a real client a test lead could point to)
+    const clients = clientIds.length > 0 ? (await listClients()).filter(c => clientIds.includes(c.id) && c.name.startsWith(TEST_PREFIX)) : [];
+    for (const client of clients) {
+        await db().from('cooking_sessions').delete().eq('client_id', client.id);
+        await db().from('session_series').delete().eq('client_id', client.id);
+        await deleteClient(client.id);
+    }
+    if (rows.length > 0) {
+        const { error: delError } = await db().from('leads').delete().in('id', rows.map(r => r.id));
+        if (delError) fail('Suppression des leads de test impossible', delError);
+    }
+    return { leads: rows.length, clients: clients.length };
 }

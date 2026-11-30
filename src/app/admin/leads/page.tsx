@@ -15,7 +15,7 @@ interface Lead {
     id: string; token: string; status: Status; name: string; email: string; phone: string; address: string;
     distanceKm: number | null; dishCount: number | null; personCount: number | null; frequencyLabel: string;
     priceClient: string; priceBilled: string; avanceImmediate: boolean | null; promo: string; message: string;
-    clientId: string | null; notes: string; createdAt: string;
+    clientId: string | null; notes: string; isTest: boolean; createdAt: string;
 }
 interface Hold { id: string; date: string; timeSlot: Slot; everyWeeks: 1 | 2 | 4 | null; avanceImmediate: boolean; status: 'held' | 'confirmed' | 'released'; expiresAt: string; paidAt: string | null }
 interface Item { lead: Lead; hold: Hold | null; freeChefIds: string[] }
@@ -50,6 +50,7 @@ const km = (d: number | null) => (d == null ? '' : `${d.toFixed(1).replace('.', 
 export default function LeadsPage() {
     const [items, setItems] = useState<Item[] | null>(null);
     const [team, setTeam] = useState<Member[]>([]);
+    const [testMode, setTestMode] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [openId, setOpenId] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -63,6 +64,7 @@ export default function LeadsPage() {
             if (!res.ok) throw new Error(data.error || 'Chargement impossible');
             setItems(data.items);
             setTeam(data.team);
+            setTestMode(!!data.testMode);
             setError(null);
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Chargement impossible');
@@ -91,6 +93,22 @@ export default function LeadsPage() {
         }
     };
 
+    const clearTests = async () => {
+        if (!(await confirm({ title: 'Supprimer les données de test ?', description: 'Les leads de test, leurs créneaux, et les clients « TEST · » créés en les confirmant (avec leurs séances) sont supprimés. Les vraies données ne sont pas touchées.', confirmLabel: 'Supprimer', tone: 'danger' }))) return;
+        setBusy(true);
+        try {
+            const res = await fetch('/api/admin/leads?test=1', { method: 'DELETE' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || 'Suppression impossible');
+            showToast(`${data.leads} lead(s) et ${data.clients} client(s) de test supprimés`, 'check');
+            await load();
+        } catch (e) {
+            showToast(e instanceof Error ? e.message : 'Suppression impossible', 'error');
+        } finally {
+            setBusy(false);
+        }
+    };
+
     const nameOf = (id: string) => team.find(t => t.userId === id)?.displayName || 'Chef';
     const open = items?.find(i => i.lead.id === openId) || null;
     const counts = useMemo(() => Object.fromEntries(SECTIONS.map(s => [s.title, (items || []).filter(i => s.statuses.includes(i.lead.status)).length])), [items]);
@@ -100,6 +118,14 @@ export default function LeadsPage() {
             <AdminPageHeader title="Leads" />
             <main className="max-w-5xl mx-auto px-4 space-y-8">
                 {error && <div className="bg-red-50 text-red-700 border border-red-200 p-4 rounded-2xl text-sm">{error}</div>}
+                {testMode && (
+                    <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950 flex flex-col sm:flex-row sm:items-center gap-3">
+                        <p className="flex-1">
+                            <strong>Aperçu de test.</strong> Rien n’est envoyé à n8n, à Google Calendar ni par e-mail. Les simulations faites ici créent des leads <strong>TEST</strong>; les vrais leads sont en lecture seule.
+                        </p>
+                        <Button size="sm" variant="outline" disabled={busy} onClick={clearTests} className="rounded-full h-9 bg-white border-violet-300 text-violet-900 shrink-0">Supprimer les données de test</Button>
+                    </div>
+                )}
                 {!items && !error && <div className="bg-white rounded-3xl p-10 text-center text-stone-500 border border-stone-200">Chargement…</div>}
                 {items && items.length === 0 && (
                     <div className="bg-white rounded-3xl p-10 text-center text-stone-500 border border-stone-200">
@@ -120,6 +146,7 @@ export default function LeadsPage() {
                                             <span className="flex flex-wrap items-center gap-2">
                                                 <span className="t-card-title">{lead.name}</span>
                                                 <span className={`text-[11px] font-semibold rounded-full border px-2 py-0.5 ${STATUS[lead.status].tone}`}>{STATUS[lead.status].label}</span>
+                                                {lead.isTest && <span className="text-[11px] font-bold rounded-full border px-2 py-0.5 bg-violet-100 text-violet-800 border-violet-300">TEST</span>}
                                                 {lead.avanceImmediate && <span className="text-[11px] font-semibold rounded-full border px-2 py-0.5 bg-amber-50 text-amber-800 border-amber-200">Avance immédiate</span>}
                                             </span>
                                             <span className="block t-meta">
@@ -145,7 +172,7 @@ export default function LeadsPage() {
 
             <Dialog open={!!open} onOpenChange={o => { if (!o) setOpenId(null); }}>
                 <DialogContent className="sm:max-w-lg bg-white rounded-3xl p-6 max-h-[90vh] overflow-y-auto">
-                    {open && <LeadDetail item={open} busy={busy} nameOf={nameOf} act={act} confirm={confirm} onCopied={m => showToast(m, 'check')} />}
+                    {open && <LeadDetail item={open} readOnly={testMode && !open.lead.isTest} busy={busy} nameOf={nameOf} act={act} confirm={confirm} onCopied={m => showToast(m, 'check')} />}
                 </DialogContent>
             </Dialog>
             {confirmDialog}
@@ -154,8 +181,9 @@ export default function LeadsPage() {
     );
 }
 
-function LeadDetail({ item, busy, nameOf, act, confirm, onCopied }: {
+function LeadDetail({ item, readOnly, busy, nameOf, act, confirm, onCopied }: {
     item: Item;
+    readOnly: boolean;
     busy: boolean;
     nameOf: (id: string) => string;
     act: (lead: Lead, body: object, done: string) => Promise<boolean>;
@@ -183,6 +211,7 @@ function LeadDetail({ item, busy, nameOf, act, confirm, onCopied }: {
             </DialogHeader>
 
             <div className="space-y-5 pt-2 text-sm">
+                {readOnly && <p className="rounded-xl bg-violet-50 border border-violet-200 text-violet-900 p-3">Vrai lead : lecture seule sur l’aperçu de test.</p>}
                 <div className="rounded-2xl border border-stone-200 p-3 space-y-2">
                     {lead.phone && <a href={`tel:${lead.phone.replace(/[^0-9+]/g, '')}`} className="flex items-center gap-2 text-stone-900"><Phone className="w-4 h-4 text-stone-400" />{lead.phone}</a>}
                     {lead.email && <a href={`mailto:${lead.email}`} className="flex items-center gap-2 text-stone-800"><Mail className="w-4 h-4 text-stone-400" />{lead.email}</a>}
@@ -203,7 +232,7 @@ function LeadDetail({ item, busy, nameOf, act, confirm, onCopied }: {
                 </dl>
                 {lead.message && <p className="bg-stone-50 border border-stone-200 rounded-2xl p-3 text-stone-700">« {lead.message} »</p>}
 
-                {held && (
+                {held && !readOnly && (
                     <div className="rounded-2xl border-2 border-rose-200 bg-rose-50/40 p-4 space-y-3">
                         <p className="font-semibold text-stone-900 flex items-center gap-2">
                             <CalendarCheck className="w-4 h-4 text-[#E1567A]" />
@@ -259,17 +288,17 @@ function LeadDetail({ item, busy, nameOf, act, confirm, onCopied }: {
 
                 <label className="block space-y-1">
                     <span className="t-label block">Notes</span>
-                    <textarea value={notes} rows={2} maxLength={2000} onChange={e => setNotes(e.target.value)} onBlur={() => { if (notes !== lead.notes) act(lead, { action: 'notes', notes }, 'Note enregistrée'); }}
+                    <textarea value={notes} rows={2} disabled={readOnly} maxLength={2000} onChange={e => setNotes(e.target.value)} onBlur={() => { if (notes !== lead.notes) act(lead, { action: 'notes', notes }, 'Note enregistrée'); }}
                         className="w-full p-3 rounded-xl border border-stone-300 bg-white text-sm resize-none" placeholder="Rappelée le…, attend la réponse de son conjoint…" />
                 </label>
 
-                <div className="pt-2 border-t border-stone-100">
+                {!readOnly && <div className="pt-2 border-t border-stone-100">
                     {lead.status === 'lost' || lead.status === 'expired' ? (
                         <button type="button" disabled={busy} onClick={() => act(lead, { action: 'reopen' }, 'Lead remis en « Nouveau »')} className="text-xs text-stone-600 underline">Remettre en « Nouveau »</button>
                     ) : lead.status !== 'confirmed' && (
                         <button type="button" disabled={busy} onClick={() => act(lead, { action: 'lost' }, 'Lead marqué perdu')} className="text-xs text-stone-500 underline">Marquer comme perdu</button>
                     )}
-                </div>
+                </div>}
             </div>
         </>
     );

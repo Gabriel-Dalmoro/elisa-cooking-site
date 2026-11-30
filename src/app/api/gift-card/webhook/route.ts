@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createGiftCard } from '@/lib/googleSheets';
+import { isTestEnvironment } from '@/lib/testMode';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '');
 
@@ -84,7 +85,7 @@ export async function POST(request: Request) {
 
                 const productionUrl = process.env.NEXT_PUBLIC_N8N_GIFTCARD_WEBHOOK_URL || 'https://n8n-production-ced7.up.railway.app/webhook/1d46d22d-25e8-4684-9272-6a1e9a1760c6';
                 try {
-                    await fetch(productionUrl, {
+                    if (!isTestEnvironment()) await fetch(productionUrl, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(n8nPayload),

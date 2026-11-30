@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireOwner } from '@/lib/auth';
-import { confirmHold, getLead, markHoldPaid, releaseHold, saveLeadNotes, setLeadLost } from '@/lib/db/booking';
+import { assertLeadEditable, confirmHold, getLead, markHoldPaid, releaseHold, saveLeadNotes, setLeadLost } from '@/lib/db/booking';
 
 /**
  * PATCH (Elisa only) { action, … }
@@ -14,6 +14,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         const { id } = await params;
         const lead = await getLead(id);
         if (!lead) return NextResponse.json({ error: 'Lead introuvable' }, { status: 404 });
+        // Previews only act on test leads, the live site only on real ones
+        assertLeadEditable(lead);
         const body = await req.json();
         const holdId = typeof body.holdId === 'string' ? body.holdId : '';
         switch (body.action) {

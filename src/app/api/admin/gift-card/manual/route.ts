@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createGiftCard } from '@/lib/googleSheets';
 import { requireOwner } from '@/lib/auth';
+import { isTestEnvironment } from '@/lib/testMode';
 
 const PACKAGES = {
     discovery: {
@@ -146,7 +147,8 @@ export async function POST(request: Request) {
         const productionUrl = process.env.NEXT_PUBLIC_N8N_GIFTCARD_WEBHOOK_URL || 'https://n8n-production-ced7.up.railway.app/webhook/1d46d22d-25e8-4684-9272-6a1e9a1760c6';
         
         try {
-            await fetch(productionUrl, {
+            // Test mode (previews): the gift card e-mail automation must not run
+            if (!isTestEnvironment()) await fetch(productionUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(n8nPayload),

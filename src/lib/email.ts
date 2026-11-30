@@ -6,6 +6,8 @@
  * Resend's HTTP API is used directly (no extra package): https://resend.com/docs/api-reference/emails/send-email
  */
 
+import { isTestEnvironment } from './testMode';
+
 export interface EmailResult { sent: boolean; reason?: string }
 
 export function emailConfigured(): boolean {
@@ -13,6 +15,7 @@ export function emailConfigured(): boolean {
 }
 
 export async function sendEmail(input: { to: string; subject: string; html: string; replyTo?: string }): Promise<EmailResult> {
+    if (isTestEnvironment()) return { sent: false, reason: 'test_mode' };
     if (!emailConfigured()) return { sent: false, reason: 'not_configured' };
     if (!input.to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.to)) return { sent: false, reason: 'no_recipient' };
     try {
