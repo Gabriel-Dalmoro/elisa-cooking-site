@@ -306,6 +306,8 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
                 people_count: people,
                 is_subscribed: appliedGiftCard ? false : isSubscribed,
                 frequency_label: frequencyLabel,
+                // Machine-readable rhythm for the app's own booking (n8n ignores it)
+                frequency_key: appliedGiftCard || !isSubscribed ? 'once' : frequency,
                 engagement_type: engagementLabel,
                 total_price: appliedGiftCard ? "0€ (Cadeau)" : `${formatPrice(calculation.finalPocketCost)}€`,
                 billed_total: appliedGiftCard ? "0€ (Cadeau)" : `${formatPrice(calculation.amountToPayElisa)}€`,
@@ -341,6 +343,14 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
             const productionUrl = process.env.NEXT_PUBLIC_N8N_WEBHOOK_URL || 'https://n8n-production-ced7.up.railway.app/webhook/lead-submit';
             const testUrl = 'https://n8n-production-ced7.up.railway.app/webhook-test/lead-submit';
             const webhookUrl = isTestMode ? testUrl : productionUrl;
+
+            // Also saved in the app (Leads page, booking): in parallel with n8n, never blocking it
+            fetch('/api/leads', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+                keepalive: true
+            }).catch(() => undefined);
 
             const response = await fetch(webhookUrl, {
                 method: 'POST',

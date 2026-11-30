@@ -1,6 +1,21 @@
 # Booking in the app (no more Google Calendar, no more n8n): design
 
-Status: **design, agreed 27 Nov 2026**. Nothing built yet.
+Status: **alpha built 30 Nov 2026** on branch `feat/nov30-booking` (steps 1–3 below; n8n untouched).
+Clashes A and B settled by Gabriel: avance-immédiate bookings are confirmed by Elisa; « Payé » is ticked by Elisa
+until Abby's invoice status can be read.
+
+**What's built:**
+- Migration 012.
+- The simulator saves leads in the app as well as sending them to n8n.
+- **Leads** page and **Disponibilités** page.
+- Private booking page `/reserver/{token}`.
+- Confirm: pick a free chef → client + session or series.
+- E-mail texts written, but sending is off.
+
+**Settings (environment variables, none set yet):**
+- `RESEND_API_KEY` + `EMAIL_FROM`: turn e-mail sending on.
+- `BOOKING_OWNER_EMAIL`: who gets « nouveau lead » / « créneau réservé ».
+
 Alpha for Elisa Batch Cooking, built from the start to become a SaaS for other chef businesses.
 
 ---

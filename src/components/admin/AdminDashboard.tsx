@@ -8,6 +8,8 @@ import {
     BookHeart,
     Calculator,
     Calendar,
+    CalendarClock,
+    Inbox,
     Gift,
     Image as ImageIcon,
     LogOut,
@@ -60,6 +62,7 @@ export default function AdminDashboard({
 
     const daily: Tile[] = isOwner ? [
         { href: '/admin/semaine', icon: Calendar, title: 'Planning', text: 'Les séances de la semaine, les choix des clients et les liens à envoyer.', tint: 'bg-amber-50 text-amber-700' },
+        { href: '/admin/leads', icon: Inbox, title: 'Leads', text: 'Les demandes du simulateur, les créneaux réservés à confirmer.', tint: 'bg-violet-50 text-violet-700' },
         { href: '/admin/recettes', icon: Utensils, title: 'Menu & recettes', text: 'Les plats de la semaine, les recettes et la banque de recettes.', tint: 'bg-rose-50 text-[#E1567A]' },
         { href: '/admin/clients', icon: Users, title: 'Clients', text: 'Coordonnées, allergies, préférences et liens de choix.', tint: 'bg-sky-50 text-sky-700' },
         { href: '/admin/facturation', icon: Receipt, title: 'Facturation', text: 'Les séances à facturer, les factures en cours et l’export.', tint: 'bg-emerald-50 text-emerald-700' }
@@ -68,6 +71,7 @@ export default function AdminDashboard({
         { href: '/admin/clients', icon: Users, title: 'Mes clients', text: 'Coordonnées, allergies et notes cuisine de vos clients.', tint: 'bg-sky-50 text-sky-700' }
     ];
     const organise: Tile[] = [
+        { href: '/admin/disponibilites', icon: CalendarClock, title: isOwner ? 'Disponibilités' : 'Mes disponibilités', text: isOwner ? 'Les jours de travail et absences de chacun, pour les réservations.' : 'Vos jours de travail et vos absences.', tint: 'bg-sky-50 text-sky-700' },
         { href: '/admin/courses', icon: ShoppingCart, title: 'Courses groupées', text: 'Une seule liste pour plusieurs clients, avec la part de chacun.', tint: 'bg-emerald-50 text-emerald-700' },
         ...(isOwner ? [
             { href: '/admin/menu-visuel?offset=1', icon: ImageIcon, title: 'Flyer Instagram', text: 'Le visuel du menu de la semaine, prêt à publier.', tint: 'bg-rose-50 text-[#E1567A]' },
@@ -141,8 +145,8 @@ export default function AdminDashboard({
                 <section className="space-y-3">
                     <h2 className="t-label px-1">Au quotidien</h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        {daily.map(t => (
-                            <Link key={t.href} href={t.href} className="group rounded-3xl border border-stone-200 bg-white p-6 hover:border-stone-300 hover:shadow-[0_8px_30px_-12px_rgba(0,0,0,0.12)] transition-all flex gap-5">
+                        {daily.map((t, i) => (
+                            <Link key={t.href} href={t.href} className={`group ${daily.length % 2 === 1 && i === daily.length - 1 ? 'sm:col-span-2' : ''} rounded-3xl border border-stone-200 bg-white p-6 hover:border-stone-300 hover:shadow-[0_8px_30px_-12px_rgba(0,0,0,0.12)] transition-all flex gap-5`}>
                                 <span className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${t.tint}`}>
                                     <t.icon className="w-5 h-5" strokeWidth={1.75} />
                                 </span>
