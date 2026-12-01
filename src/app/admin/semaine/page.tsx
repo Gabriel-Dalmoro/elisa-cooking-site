@@ -57,7 +57,7 @@ export default function WeeklyOpsAdminDashboard() {
     const [weekOffset, setWeekOffset] = useState<number>(0);
     const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
     
-    const { confirm, confirmDialog } = useConfirm();
+    const { confirm, choose, confirmDialog } = useConfirm();
     const { showToast, toastElement } = useToast();
     const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
     // Booking whose details (choices, link sending) are open
@@ -607,23 +607,39 @@ export default function WeeklyOpsAdminDashboard() {
     const handleDeleteSession = async (sessionId: string, name: string, dateIso: string, slot: string) => {
         const target = slotStatuses.find(s => s.session.id === sessionId)?.session;
         const fromGoogle = Boolean(target?.gcalEventId);
-        const recurring = Boolean(target?.seriesId);
-        if (!(await confirm({
-            title: recurring ? `Annuler la séance de ${name} cette semaine ?` : `Supprimer la séance de ${name} ?`,
-            description: recurring
-                ? `${slot} du ${dateIso.split('-').reverse().join('/')} seulement — les séances des autres semaines restent prévues. Pour tout arrêter, ouvrez la séance.`
-                : `${slot} du ${dateIso.split('-').reverse().join('/')} — ${fromGoogle ? 'l’événement sera aussi supprimé de votre Google Calendar. ' : ''}La fiche client et ses choix ne sont pas touchés.`,
+        const seriesId = target?.seriesId;
+        const when = `${slot} du ${dateIso.split('-').reverse().join('/')}`;
+        let scope: 'one' | 'following' = 'one';
+        if (seriesId) {
+            // A recurring session: this week only, or this one and every one after it
+            const answer = await choose({
+                title: `Supprimer la séance de ${name} ?`,
+                description: `${when}. C’est une séance récurrente. La fiche client et ses choix ne sont pas touchés.`,
+                choices: [
+                    { value: 'one', label: 'Seulement cette séance', hint: 'Les séances des autres semaines restent prévues.' },
+                    { value: 'following', label: 'Cette séance et toutes les suivantes', hint: 'La récurrence s’arrête ici. Les séances passées restent dans le planning.' }
+                ],
+                tone: 'danger'
+            });
+            if (!answer) return;
+            scope = answer === 'following' ? 'following' : 'one';
+        } else if (!(await confirm({
+            title: `Supprimer la séance de ${name} ?`,
+            description: `${when}. ${fromGoogle ? 'L’événement sera aussi supprimé de votre Google Calendar. ' : ''}La fiche client et ses choix ne sont pas touchés.`,
             confirmLabel: 'Supprimer la séance',
             tone: 'danger'
         }))) return;
 
         try {
             setDeletingSessionId(sessionId);
-            const res = await fetch(`/api/cooking-ops/session/${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
+            const res = await fetch(`/api/cooking-ops/session/${encodeURIComponent(sessionId)}${scope === 'following' ? '?scope=following' : ''}`, { method: 'DELETE' });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data.error || 'Suppression impossible');
-            setSlotStatuses(prev => prev.filter(s => s.session.id !== sessionId));
-            showToast(`Séance de ${name} supprimée${fromGoogle ? ' (Google Calendar mis à jour)' : ''}`, 'calendar');
+            setSlotStatuses(prev => prev.filter(s => s.session.id !== sessionId
+                && !(scope === 'following' && seriesId && s.session.seriesId === seriesId && s.session.dateIso >= dateIso)));
+            showToast(scope === 'following'
+                ? `Séances de ${name} supprimées à partir du ${dateIso.split('-').reverse().join('/')}`
+                : `Séance de ${name} supprimée${fromGoogle ? ' (Google Calendar mis à jour)' : ''}`, 'calendar');
         } catch (err) {
             showToast(err instanceof Error ? err.message : 'Suppression impossible', 'error');
         } finally {

@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
  *
  *   const { confirm, alert, confirmDialog } = useConfirm();
  *   if (!(await confirm({ title: '...', tone: 'danger' }))) return;
+ *   const answer = await choose({ title: '...', choices: [{ value: 'one', label: '...' }, …] }); // null = cancelled
  *   ... and render {confirmDialog} once in the page.
  */
 export interface ConfirmOptions {
@@ -20,10 +21,17 @@ export interface ConfirmOptions {
     tone?: 'default' | 'danger';
 }
 
+/** A question with several answers (e.g. « only this one » / « this one and the following »). */
+export interface ChoiceOptions extends Omit<ConfirmOptions, 'confirmLabel'> {
+    choices: { value: string; label: string; hint?: string }[];
+}
+
 type PendingState = {
     options: ConfirmOptions;
     isAlert: boolean;
     resolve: (value: boolean) => void;
+    choices?: ChoiceOptions['choices'];
+    resolveChoice?: (value: string | null) => void;
 };
 
 export function useConfirm() {
@@ -38,8 +46,19 @@ export function useConfirm() {
         return new Promise<boolean>(resolve => setPending({ options, isAlert: true, resolve }));
     }, []);
 
+    // Several answers: resolves with the chosen value, or null when cancelled
+    const choose = useCallback((options: ChoiceOptions) => {
+        return new Promise<string | null>(resolve => setPending({
+            options, isAlert: false, choices: options.choices, resolve: () => resolve(null), resolveChoice: resolve
+        }));
+    }, []);
+
     const close = (value: boolean) => {
         pending?.resolve(value);
+        setPending(null);
+    };
+    const pick = (value: string) => {
+        pending?.resolveChoice?.(value);
         setPending(null);
     };
 
@@ -65,6 +84,24 @@ export function useConfirm() {
                     </p>
                 )}
 
+                {pending?.choices && (
+                    <div className="space-y-2">
+                        {pending.choices.map(c => (
+                            <button key={c.value} type="button" onClick={() => pick(c.value)}
+                                className={`w-full text-left rounded-2xl border px-4 py-3 transition-colors cursor-pointer ${
+                                    isDanger ? 'border-stone-200 hover:border-red-300 hover:bg-red-50/60' : 'border-stone-200 hover:border-rose-300 hover:bg-rose-50/60'
+                                }`}>
+                                <span className="block text-sm font-semibold text-stone-900">{c.label}</span>
+                                {c.hint && <span className="block text-xs text-stone-500 mt-0.5">{c.hint}</span>}
+                            </button>
+                        ))}
+                        <button type="button" onClick={() => close(false)} className="w-full h-9 text-xs font-semibold text-stone-500 hover:text-stone-800 cursor-pointer">
+                            {pending.options.cancelLabel || 'Annuler'}
+                        </button>
+                    </div>
+                )}
+
+                {!pending?.choices && (
                 <DialogFooter className="gap-2 sm:gap-2">
                     {!pending?.isAlert && (
                         <Button
@@ -84,9 +121,10 @@ export function useConfirm() {
                         {pending?.options.confirmLabel || (pending?.isAlert ? 'J’ai compris' : 'Confirmer')}
                     </Button>
                 </DialogFooter>
+                )}
             </DialogContent>
         </Dialog>
     );
 
-    return { confirm, alert, confirmDialog };
+    return { confirm, alert, choose, confirmDialog };
 }

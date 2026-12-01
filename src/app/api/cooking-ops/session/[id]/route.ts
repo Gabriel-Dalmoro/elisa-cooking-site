@@ -13,6 +13,7 @@ import { canAccessSession, clientForStaff, forbidden, isOwner } from '@/lib/acce
 import { chosenVersion, dietLabel } from '@/lib/diets';
 import { alignSelectionToMenu } from '@/lib/chosenDishes';
 import { withClientCounts } from '@/lib/clientCounts';
+import { getSeries, stopSeries } from '@/lib/db/series';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -296,8 +297,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
  * DELETE → cancels the booking: removes the Google Calendar event first (if it has one)
  * (Google is the source of truth), then the stored session.
  * If Google refuses, nothing is deleted, so the two never drift apart.
+ * ?scope=following on a recurring session: this one and all the next ones (the series stops here).
  */
-export async function DELETE(_req: NextRequest, { params }: Params) {
+export async function DELETE(req: NextRequest, { params }: Params) {
     const { staff, denied } = await requireStaff();
     if (denied) return denied;
 
@@ -311,6 +313,17 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
         if (!isOwner(staff)) {
             if (!canAccessSession(staff, session)) return forbidden('Cette séance ne vous est pas attribuée');
             if (session.gcalEventId) return forbidden('Cette séance vient de l’agenda d’Elisa : demandez-lui de l’annuler.');
+        }
+
+        // This one and all the following: the series stops from this session's planned date on
+        if (req.nextUrl.searchParams.get('scope') === 'following') {
+            if (!session.seriesId) return NextResponse.json({ error: 'Cette séance n’est pas récurrente' }, { status: 400 });
+            if (!isOwner(staff)) {
+                const series = await getSeries(session.seriesId);
+                if (series?.assignedTo !== staff.userId) return forbidden('Ces séances ne vous sont pas toutes attribuées : demandez à Elisa.');
+            }
+            await stopSeries(session.seriesId, session.seriesDate || session.dateIso);
+            return NextResponse.json({ success: true });
         }
 
         // A week of a recurring series: kept as cancelled so it isn't planned again
