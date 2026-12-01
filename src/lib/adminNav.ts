@@ -1,6 +1,6 @@
 import {
     BookHeart, Calculator, Calendar, CalendarClock, Gift, Home, Image as ImageIcon, Inbox, Navigation,
-    Receipt, ShoppingCart, UserPlus, Users, Utensils, type LucideIcon
+    Receipt, ShoppingCart, UserPlus, Users, Utensils, Wallet, type LucideIcon
 } from 'lucide-react';
 
 /**
@@ -72,6 +72,7 @@ export const NAV_GROUPS: NavGroup[] = [
         title: 'Facturation',
         items: [
             { href: '/admin/facturation', icon: Receipt, label: 'Facturation', description: 'Les séances à facturer, les factures en cours et l’export.', roles: OWNER, module: 'invoicing' },
+            { href: '/admin/remboursements', icon: Wallet, label: 'Remboursements', description: 'Les courses avancées : le ticket en photo, la demande et l’e-mail prêts.', roles: OWNER, module: 'invoicing' },
             { href: '/admin/calculateur', icon: Calculator, label: 'Calculateur de prix', description: 'Le prix d’une prestation et ce qu’elle rapporte.', roles: OWNER, module: 'tools' }
         ]
     },
