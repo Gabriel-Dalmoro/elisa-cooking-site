@@ -1,5 +1,5 @@
 import {
-    BookHeart, Calculator, Calendar, CalendarClock, Gift, Home, Image as ImageIcon, Inbox, Navigation,
+    BookHeart, Calculator, Calendar, CalendarClock, Gift, Home, Image as ImageIcon, Inbox, Mail, Navigation,
     Receipt, ShoppingCart, UserPlus, Users, Utensils, Wallet, type LucideIcon
 } from 'lucide-react';
 
@@ -89,6 +89,7 @@ export const NAV_GROUPS: NavGroup[] = [
         id: 'reglages',
         title: 'Réglages',
         items: [
+            { href: '/admin/emails', icon: Mail, label: 'E-mails', description: 'Votre Gmail connecté et les e-mails envoyés par l’app.', roles: OWNER, module: 'mail' },
             { href: '/admin/equipe', icon: UserPlus, label: 'Équipe', description: 'Les accès de vos chefs et les clients de chacun.', roles: OWNER, module: 'team' }
         ]
     }

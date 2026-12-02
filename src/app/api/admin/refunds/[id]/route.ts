@@ -3,13 +3,13 @@ import { requireOwner } from '@/lib/auth';
 import { deleteRefund, getReceipt, getRefund, getRefundSettings, missingSettings, setRefundStatus } from '@/lib/db/refunds';
 import { buildRefundPdf, refundFileName } from '@/lib/refunds/pdf';
 import { defaultRefundMessage, refundHtml, refundSubject } from '@/lib/refunds/email';
-import { sendRefundEmail } from '@/lib/refunds/send';
-import { isTestEnvironment } from '@/lib/testMode';
+import { getCurrentStaff } from '@/lib/auth';
+import { sendMail } from '@/lib/mail/outbox';
 
 /**
  * One refund (Elisa only).
  * GET → the e-mail as it will be sent (subject, message)
- * POST { action: 'send', to, subject, message } → sends it with the PDF (from her Gmail, via n8n)
+ * POST { action: 'send', to, subject, message } → sends it with the PDF from her Gmail (the app's outbox)
  * PATCH { status: 'draft' | 'sent' | 'paid' } → e.g. « Payé » when the transfer arrives
  * DELETE → removes it (and the receipt photo)
  */
@@ -43,19 +43,18 @@ export async function POST(req: NextRequest, { params }: Params) {
         const message = typeof body.message === 'string' && body.message.trim() ? body.message.slice(0, 5000) : defaultRefundMessage(refund, settings);
         const subject = typeof body.subject === 'string' && body.subject.trim() ? body.subject.slice(0, 200) : refundSubject(refund);
         const pdf = await buildRefundPdf(refund, settings, await getReceipt(refund));
-        const result = await sendRefundEmail({
-            to, replyTo: settings.contactEmail, subject, text: message, html: refundHtml(message), fileName: refundFileName(refund), pdf
+        const staff = await getCurrentStaff();
+        // Saved in the outbox, then sent; once it has left, the refund becomes « envoyé » by itself
+        const mail = await sendMail({
+            kind: 'grocery_refund', relatedId: refund.id, to, toName: refund.clientName, replyTo: settings.contactEmail || undefined,
+            subject, text: message, html: refundHtml(message),
+            attachments: [{ fileName: refundFileName(refund), mimeType: 'application/pdf', content: pdf }],
+            createdBy: staff?.userId
         });
-
-        // Preview: nothing leaves, but the flow continues so it can be tried end to end
-        if (!result.sent && !(isTestEnvironment() && result.reason === 'test_mode')) {
-            const why = result.reason === 'not_configured'
-                ? 'L’envoi n’est pas encore branché (N8N_REFUND_WEBHOOK_URL). Téléchargez le PDF pour l’envoyer vous-même.'
-                : `E-mail non envoyé : ${result.reason}`;
-            return err(new Error(why), 502);
+        if (mail.status === 'failed') {
+            return err(new Error(`E-mail non envoyé : ${mail.lastError}${mail.nextAttemptAt ? ' Il sera réessayé automatiquement.' : ''}`), 502);
         }
-        await setRefundStatus(refund.id, 'sent');
-        return NextResponse.json({ success: true, test: !result.sent });
+        return NextResponse.json({ success: true, test: mail.status === 'test' });
     } catch (e) {
         return err(e);
     }

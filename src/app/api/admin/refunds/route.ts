@@ -5,7 +5,7 @@ import { getClientById } from '@/lib/db/clients';
 import { getRefundSettings, listRefundRows, missingSettings, saveReceipt, saveRefund, saveRefundSettings } from '@/lib/db/refunds';
 import { todayParis } from '@/lib/db/booking';
 import { isTestEnvironment } from '@/lib/testMode';
-import { refundSendConfigured } from '@/lib/refunds/send';
+import { getMailAccount } from '@/lib/mail/outbox';
 
 /**
  * Grocery refunds (Elisa only).
@@ -21,9 +21,9 @@ export async function GET() {
     if (denied) return denied;
     try {
         const today = todayParis();
-        const [settings, list] = await Promise.all([getRefundSettings(), listRefundRows(today)]);
+        const [settings, list, account] = await Promise.all([getRefundSettings(), listRefundRows(today), getMailAccount().catch(() => null)]);
         return NextResponse.json({
-            today, testMode: isTestEnvironment(), sendConfigured: refundSendConfigured(),
+            today, testMode: isTestEnvironment(), sendConfigured: Boolean(account && !account.lastError), sendFrom: account?.email || null,
             settings, missing: missingSettings(settings), ...list
         });
     } catch (e) {

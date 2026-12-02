@@ -11,25 +11,16 @@ every session, with her « Demande de remboursement de frais avancés – Course
    between 1 and 1 500 €) and says « à vérifier » when unsure. Elisa always confirms the amount.
 3. Option pâtisserie and frais de déplacement as on her template. Total = the three.
 4. « Préparer l'e-mail »: the PDF (her template, her details, the receipt on page 2, a transfer reference
-   like `COURSES-SIMPSON-0112`) and the e-mail, both editable, sent **from contactchefelisa@gmail.com via n8n**.
+   like `COURSES-SIMPSON-0112`) and the e-mail, both editable, sent **from contactchefelisa@gmail.com** (the app's own Gmail connection).
 5. Status: à envoyer → en attente de paiement → payé (she ticks « Payé »).
 
 Her details (bank account, payment terms) are typed once in « Vos coordonnées » (stored on `businesses`,
 per business for the app to come). Migration **014** must be run.
 
-## Sending: the n8n workflow
+## Sending
 
-The app posts to `N8N_REFUND_WEBHOOK_URL` (Vercel env, Production). Never on previews (test mode).
+Through the app's own e-mail (no n8n): see `docs/email.md`. The refund e-mail goes into the
+outbox with the PDF attached, leaves from the connected Gmail, and the refund becomes « envoyé »
+once it has left. On previews nothing leaves (status « test »).
 
-```json
-{ "type": "grocery_refund", "to": "client@…", "replyTo": "contactchefelisa@gmail.com",
-  "subject": "…", "html": "<p>…</p>", "text": "…", "fileName": "Remboursement_courses_….pdf",
-  "pdfBase64": "JVBERi0…" }
-```
-
-Workflow: **Webhook** (POST, respond « When last node finishes » so the app knows it was sent)
-→ **Convert to File** (Move Base64 String to File, from `body.pdfBase64`, file name `{{ $json.body.fileName }}`,
-MIME `application/pdf`) → **Gmail · Send** (her Gmail OAuth2 credential, To `{{ $('Webhook').item.json.body.to }}`,
-Subject, HTML message, Attachments: `data`).
-
-Without the webhook, the page offers « Télécharger » + « Je l'ai envoyé ».
+Without Gmail connected, the page offers « Télécharger » + « Je l'ai envoyé ».

@@ -16,7 +16,7 @@ interface Refund {
 }
 interface Row { sessionId: string; sessionDate: string; timeSlot: string; clientId: string; clientName: string; clientEmail: string; refund: Refund | null }
 interface Settings { businessName: string; legalName: string; signatureName: string; address: string; phone: string; contactEmail: string; iban: string; bic: string; terms: string }
-interface Data { today: string; testMode: boolean; sendConfigured: boolean; settings: Settings; missing: string[]; rows: Row[]; others: Refund[] }
+interface Data { today: string; testMode: boolean; sendConfigured: boolean; sendFrom: string | null; settings: Settings; missing: string[]; rows: Row[]; others: Refund[] }
 
 const euros = (n: number) => `${n.toFixed(2).replace('.', ',')} €`;
 const dayLabel = (iso: string) => {
@@ -509,7 +509,7 @@ function SendDialog({ refund, data, onClose, onSent }: { refund: Refund; data: D
                     </a>
                     {!canSend && (
                         <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
-                            L’envoi automatique n’est pas encore branché. Téléchargez le PDF, envoyez-le depuis votre Gmail, puis touchez « Je l’ai envoyé ».
+                            Gmail n’est pas connecté à l’app. <a href="/admin/emails" className="font-semibold underline">Connecter Gmail</a> (une seule fois), ou téléchargez le PDF, envoyez-le vous-même, puis touchez « Je l’ai envoyé ».
                         </p>
                     )}
                     {problem && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">{problem}</p>}
@@ -519,7 +519,7 @@ function SendDialog({ refund, data, onClose, onSent }: { refund: Refund; data: D
                                 className="w-full h-12 rounded-full bg-[#E1567A] text-white text-[15px] font-semibold disabled:bg-stone-300 flex items-center justify-center gap-2">
                                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />} Envoyer
                             </button>
-                            {data.settings.contactEmail && <p className="t-meta text-center">Depuis {data.settings.contactEmail}</p>}
+                            <p className="t-meta text-center">{data.sendFrom ? `Depuis ${data.sendFrom}` : 'Aperçu de test : rien ne part'}</p>
                         </div>
                     ) : (
                         <div className="grid grid-cols-2 gap-2">
