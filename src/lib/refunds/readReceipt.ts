@@ -6,17 +6,55 @@
  * doesn't look like a receipt total is not offered, and Elisa always confirms the amount.
  */
 
+const MAX = 1600;
+
+/**
+ * Any receipt file, as a small JPEG (max 1600 px): a photo from the phone, an image downloaded on
+ * the computer, or a PDF receipt sent by the shop (its first page).
+ */
+export async function prepareReceipt(file: File): Promise<string> {
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    return isPdf ? pdfFirstPage(file) : shrinkPhoto(file);
+}
+
+async function pdfFirstPage(file: File): Promise<string> {
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/legacy/build/pdf.worker.min.mjs`;
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    try {
+        const page = await doc.getPage(1);
+        const base = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: Math.min(3, MAX / Math.max(base.width, base.height)) });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('PDF illisible');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        return canvas.toDataURL('image/jpeg', 0.85);
+    } catch {
+        throw new Error('Ce PDF ne s’ouvre pas. Essayez une capture d’écran du ticket.');
+    } finally {
+        doc.destroy();
+    }
+}
+
 /** The photo, made small (max 1600 px, JPEG): light to send, sharp enough to read. */
 export async function shrinkPhoto(file: File): Promise<string> {
+    const heic = /hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
     const url = URL.createObjectURL(file);
     try {
         const img = await new Promise<HTMLImageElement>((resolve, reject) => {
             const i = new Image();
             i.onload = () => resolve(i);
-            i.onerror = () => reject(new Error('Photo illisible. Essayez en JPEG ou reprenez la photo.'));
+            i.onerror = () => reject(new Error(heic
+                ? 'Photo iPhone (HEIC) que ce navigateur ne sait pas ouvrir. Ajoutez-la depuis le téléphone, ou envoyez-la-vous en JPEG.'
+                : 'Photo illisible. Essayez en JPEG ou reprenez la photo.'));
             i.src = url;
         });
-        const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(img.naturalWidth * scale);
         canvas.height = Math.round(img.naturalHeight * scale);

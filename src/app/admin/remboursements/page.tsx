@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { useToast } from '@/components/admin/useToast';
 import { useConfirm } from '@/components/admin/useConfirm';
-import { readReceipt, shrinkPhoto, type ReceiptGuess } from '@/lib/refunds/readReceipt';
+import { prepareReceipt, readReceipt, type ReceiptGuess } from '@/lib/refunds/readReceipt';
 
 type Status = 'draft' | 'sent' | 'paid';
 interface Refund {
@@ -256,6 +256,10 @@ function TicketDialog({ row, onClose, onSaved, onDelete }: {
     const [problem, setProblem] = useState<string | null>(null);
     const cameraRef = useRef<HTMLInputElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
+    const [dragging, setDragging] = useState(false);
+    // Phone: the camera first. Computer: drop or pick the file downloaded later in the day.
+    const [phone, setPhone] = useState(false);
+    useEffect(() => { setPhone(window.matchMedia('(pointer: coarse)').matches); }, []);
 
     const groceries = parseAmount(amount);
     const total = (groceries || 0) + (parseAmount(pastry) || 0) + (parseAmount(travel) || 0);
@@ -264,7 +268,8 @@ function TicketDialog({ row, onClose, onSaved, onDelete }: {
         if (!file) return;
         setProblem(null);
         try {
-            const small = await shrinkPhoto(file);
+            setReading(true);
+            const small = await prepareReceipt(file);
             setPhoto(small);
             setReading(true);
             const g = await readReceipt(small).catch(() => null);
@@ -277,6 +282,16 @@ function TicketDialog({ row, onClose, onSaved, onDelete }: {
             setReading(false);
         }
     };
+
+    // Computer: a screenshot or copied image can simply be pasted (Ctrl / Cmd + V)
+    useEffect(() => {
+        const paste = (e: ClipboardEvent) => {
+            const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/') || f.type === 'application/pdf');
+            if (file) { e.preventDefault(); onFile(file); }
+        };
+        window.addEventListener('paste', paste);
+        return () => window.removeEventListener('paste', paste);
+    });
 
     const save = async (thenSend: boolean) => {
         if (groceries === null) { setProblem('Indiquez le montant des courses.'); return; }
@@ -322,8 +337,8 @@ function TicketDialog({ row, onClose, onSaved, onDelete }: {
 
                 <div className="space-y-5">
                     {/* The photo */}
-                    <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => onFile(e.target.files?.[0])} />
-                    <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => onFile(e.target.files?.[0])} />
+                    <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+                    <input ref={fileRef} type="file" accept="image/*,application/pdf,.heic,.heif" className="hidden" onChange={e => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
                     {photo ? (
                         <div className="flex items-center gap-3">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -336,18 +351,34 @@ function TicketDialog({ row, onClose, onSaved, onDelete }: {
                                             {guess.sure ? `Lu sur le ticket : ${euros(guess.total)}. Vérifiez le montant.` : `Lu sur le ticket : ${euros(guess.total)}, à vérifier.`}
                                         </span>
                                     ) : <span className="text-stone-500">Montant non lu : tapez-le ci-dessous.</span>}
-                                <button type="button" onClick={() => cameraRef.current?.click()} className="mt-1 text-xs font-semibold text-stone-500 underline">Reprendre la photo</button>
+                                <button type="button" onClick={() => (phone ? cameraRef : fileRef).current?.click()} className="mt-1 text-xs font-semibold text-stone-500 underline">{phone ? 'Reprendre la photo' : 'Changer de fichier'}</button>
                             </div>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-2 gap-2">
-                            <button type="button" onClick={() => cameraRef.current?.click()} className="h-24 rounded-2xl border-2 border-dashed border-rose-200 bg-rose-50/50 text-[#c94567] text-sm font-semibold flex flex-col items-center justify-center gap-1.5 hover:bg-rose-50">
-                                <Camera className="w-6 h-6" /> Prendre le ticket
-                            </button>
-                            <button type="button" onClick={() => fileRef.current?.click()} className="h-24 rounded-2xl border-2 border-dashed border-stone-200 text-stone-600 text-sm font-semibold flex flex-col items-center justify-center gap-1.5 hover:bg-stone-50">
-                                <ImageUp className="w-6 h-6" /> Choisir une photo
-                            </button>
-                            {r?.hasReceipt && <p className="col-span-2 text-xs text-stone-500 flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-600" /> Un ticket est déjà enregistré.</p>}
+                        <div className="space-y-2">
+                            {phone ? (
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button type="button" onClick={() => cameraRef.current?.click()} className="h-24 rounded-2xl border-2 border-dashed border-rose-200 bg-rose-50/50 text-[#c94567] text-sm font-semibold flex flex-col items-center justify-center gap-1.5 hover:bg-rose-50">
+                                        <Camera className="w-6 h-6" /> Prendre le ticket
+                                    </button>
+                                    <button type="button" onClick={() => fileRef.current?.click()} className="h-24 rounded-2xl border-2 border-dashed border-stone-200 text-stone-600 text-sm font-semibold flex flex-col items-center justify-center gap-1.5 hover:bg-stone-50">
+                                        <ImageUp className="w-6 h-6" /> Photo ou PDF
+                                    </button>
+                                </div>
+                            ) : (
+                                <button type="button" onClick={() => fileRef.current?.click()}
+                                    onDragOver={e => { e.preventDefault(); setDragging(true); }}
+                                    onDragLeave={() => setDragging(false)}
+                                    onDrop={e => { e.preventDefault(); setDragging(false); onFile(e.dataTransfer.files?.[0]); }}
+                                    className={`w-full h-32 rounded-2xl border-2 border-dashed text-sm flex flex-col items-center justify-center gap-1.5 transition-colors ${
+                                        dragging ? 'border-[#E1567A] bg-rose-50 text-[#c94567]' : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+                                    }`}>
+                                    {reading ? <Loader2 className="w-6 h-6 animate-spin" /> : <ImageUp className="w-6 h-6" />}
+                                    <span className="font-semibold">{reading ? 'Ouverture du ticket…' : 'Glissez le ticket ici'}</span>
+                                    <span className="t-meta">ou cliquez pour le choisir · photo ou PDF · Ctrl+V pour coller</span>
+                                </button>
+                            )}
+                            {r?.hasReceipt && <p className="text-xs text-stone-500 flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-600" /> Un ticket est déjà enregistré.</p>}
                         </div>
                     )}
 

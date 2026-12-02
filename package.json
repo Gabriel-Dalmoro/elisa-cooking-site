@@ -1,6 +1,6 @@
 {
   "name": "elisa-cooking-site",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
@@ -27,6 +27,7 @@
     "lucide-react": "^0.562.0",
     "next": "15.5.9",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-microsoft-clarity": "^2.0.0",
