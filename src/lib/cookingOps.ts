@@ -9,6 +9,7 @@ import { withClientCounts } from './clientCounts';
 import { ensureSeriesSessions, listSeries, SessionSeries } from './db/series';
 import { getUpcomingCalendarBookings, matchEventToClient } from './googleCalendar';
 import { listLinkSends } from './db/linkSends';
+import { refundsForSessions } from './db/refunds';
 
 /**
  * Week-level operations shared by the planning, today and kitchen screens.
@@ -108,7 +109,9 @@ export async function loadWeekOverview(offsetWeeks: number, chefId?: string) {
         series: series.filter(sr => sessions.some(s => s.seriesId === sr.id)),
         // « Lien envoyé » this week: clientId → when
         linkSends: Object.fromEntries(Object.entries(linkSends).filter(([id]) => visibleIds.has(id))),
-        slotStatuses: buildSlotStatuses(sessions, clients, selections.filter(s => visibleIds.has(s.clientId)))
+        slotStatuses: buildSlotStatuses(sessions, clients, selections.filter(s => visibleIds.has(s.clientId))),
+        // Elisa only: the grocery refund of each session (ticket added, PDF downloaded, sent, paid)
+        refunds: chefId ? {} : await refundsForSessions(sessions.map(s => s.id))
     };
 }
 
