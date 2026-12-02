@@ -4,6 +4,7 @@ import { oauthConfigured } from '@/lib/mail/gmail';
 import { encryptionReady } from '@/lib/mail/crypto';
 import { deliver, disconnectMailAccount, getMailAccount, listMessages, retryDue, sendMail } from '@/lib/mail/outbox';
 import { isTestEnvironment } from '@/lib/testMode';
+import { mailPausedResponse } from '@/lib/features';
 
 /**
  * E-mails (Elisa only).
@@ -11,6 +12,7 @@ import { isTestEnvironment } from '@/lib/testMode';
  *       time has come are tried again first)
  * POST { action: 'test' } → a test e-mail from the account to itself
  * POST { action: 'retry', id } → tries one e-mail again now
+ * POST { action: 'demo_fail' } → preview only: an e-mail that fails once (to try « Réessayer »)
  * DELETE → disconnects Gmail (and withdraws the app's access in Google)
  */
 const err = (e: unknown, status = 400) => NextResponse.json({ error: e instanceof Error ? e.message : 'Erreur serveur' }, { status });
@@ -23,7 +25,8 @@ export async function GET() {
         const [account, messages] = await Promise.all([getMailAccount(), listMessages()]);
         return NextResponse.json({
             account, messages, testMode: isTestEnvironment(),
-            setup: { oauth: oauthConfigured(), key: encryptionReady() }
+            // Preview without Google: the demo connection stands in, so nothing is « missing »
+            setup: { oauth: oauthConfigured(), key: encryptionReady(), demo: isTestEnvironment() && !oauthConfigured() }
         });
     } catch (e) {
         return err(e, 500);
@@ -33,10 +36,20 @@ export async function GET() {
 export async function POST(req: NextRequest) {
     const denied = await requireOwner();
     if (denied) return denied;
+    const paused = mailPausedResponse();
+    if (paused) return paused;
     try {
         const body = await req.json();
         if (body.action === 'retry' && typeof body.id === 'string') {
             return NextResponse.json({ message: await deliver(body.id) });
+        }
+        if (body.action === 'demo_fail' && isTestEnvironment()) {
+            const account = await getMailAccount();
+            const message = await sendMail({
+                kind: 'demo_fail', to: account?.email || 'client@exemple.fr', subject: 'E-mail d’essai qui échoue une fois',
+                html: '<p>Aperçu : cet e-mail échoue au premier essai, puis passe avec « Réessayer ».</p>'
+            });
+            return NextResponse.json({ message });
         }
         if (body.action === 'test') {
             const account = await getMailAccount();
@@ -58,6 +71,8 @@ export async function POST(req: NextRequest) {
 export async function DELETE() {
     const denied = await requireOwner();
     if (denied) return denied;
+    const paused = mailPausedResponse();
+    if (paused) return paused;
     try {
         await disconnectMailAccount();
         return NextResponse.json({ success: true });

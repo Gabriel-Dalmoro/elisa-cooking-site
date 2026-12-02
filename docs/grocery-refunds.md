@@ -1,4 +1,9 @@
-# Remboursements courses (v1.5.0)
+# Remboursements courses (v1.7.0)
+
+**Live now (Elisa only):** her details and bank account are built in (`src/lib/refunds/defaults.ts`,
+as on her own document); she downloads the PDF (one page + the receipt), sends it herself and taps
+« Envoyé ». Sending from the app shows « Bientôt » until e-mail is switched on (`docs/email.md`).
+The planning shows, per session, whether the ticket is added and the PDF downloaded.
 
 Groceries are not part of the session price: Elisa advances them and asks them back at cost, after
 every session, with her « Demande de remboursement de frais avancés – Courses alimentaires ».

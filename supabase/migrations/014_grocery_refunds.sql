@@ -60,3 +60,6 @@ update public.businesses set
     phone = coalesce(phone, '0652077203'),
     contact_email = coalesce(contact_email, 'contactchefelisa@gmail.com')
 where id = '00000000-0000-0000-0000-000000000001';
+
+-- 6. When the PDF was last opened / downloaded (shown in the planning: « PDF téléchargé »)
+alter table public.grocery_refunds add column if not exists pdf_downloaded_at timestamptz;

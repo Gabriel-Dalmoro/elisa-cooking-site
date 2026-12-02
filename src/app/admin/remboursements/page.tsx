@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, Check, ChevronRight, FileText, ImageUp, Loader2, Mail, Settings2, Sparkles, Trash2, Wallet } from 'lucide-react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Camera, Check, ChevronLeft, ChevronRight, Download, FileText, ImageUp, Loader2, Mail, Settings2, Sparkles, Trash2, Wallet } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { useToast } from '@/components/admin/useToast';
@@ -12,11 +13,11 @@ type Status = 'draft' | 'sent' | 'paid';
 interface Refund {
     id: string; sessionId: string | null; clientName: string; clientEmail: string; sessionDate: string; shop: string;
     groceriesAmount: number; pastryAmount: number | null; travelAmount: number | null; total: number; reference: string;
-    hasReceipt: boolean; status: Status; sentAt: string | null; paidAt: string | null; isTest: boolean;
+    hasReceipt: boolean; status: Status; sentAt: string | null; paidAt: string | null; pdfDownloadedAt: string | null; isTest: boolean;
 }
 interface Row { sessionId: string; sessionDate: string; timeSlot: string; clientId: string; clientName: string; clientEmail: string; refund: Refund | null }
 interface Settings { businessName: string; legalName: string; signatureName: string; address: string; phone: string; contactEmail: string; iban: string; bic: string; terms: string }
-interface Data { today: string; testMode: boolean; sendConfigured: boolean; sendFrom: string | null; settings: Settings; missing: string[]; rows: Row[]; others: Refund[] }
+interface Data { today: string; testMode: boolean; mailLive: boolean; sendConfigured: boolean; sendFrom: string | null; settings: Settings; missing: string[]; rows: Row[]; others: Refund[] }
 
 const euros = (n: number) => `${n.toFixed(2).replace('.', ',')} €`;
 const dayLabel = (iso: string) => {
@@ -31,14 +32,46 @@ const parseAmount = (v: string): number | null => {
 };
 const toField = (n: number | null | undefined) => (n == null ? '' : n.toFixed(2).replace('.', ','));
 const daysSince = (iso: string | null) => (iso ? Math.floor((Date.now() - Date.parse(iso)) / 86400000) : 0);
+const shortWhen = (iso: string) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso));
+const PAGE = 6;
+
+/** « Bientôt » next to what isn't switched on yet */
+const Soon = () => <span className="rounded-full bg-amber-50 border border-amber-200 text-amber-700 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide">Bientôt</span>;
+
+/** Page through a long list, a few at a time */
+function Pager({ page, count, onPage }: { page: number; count: number; onPage: (p: number) => void }) {
+    const pages = Math.ceil(count / PAGE);
+    if (pages <= 1) return null;
+    return (
+        <div className="flex items-center justify-between px-1 pt-1">
+            <span className="t-meta">{page * PAGE + 1}–{Math.min(count, (page + 1) * PAGE)} sur {count}</span>
+            <span className="flex items-center gap-1">
+                <button type="button" aria-label="Précédents" disabled={page === 0} onClick={() => onPage(page - 1)}
+                    className="w-9 h-9 rounded-full flex items-center justify-center text-stone-600 hover:bg-stone-100 disabled:text-stone-300 disabled:hover:bg-transparent"><ChevronLeft className="w-4 h-4" /></button>
+                <span className="text-xs font-semibold text-stone-500 tabular-nums w-10 text-center">{page + 1} / {pages}</span>
+                <button type="button" aria-label="Suivants" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}
+                    className="w-9 h-9 rounded-full flex items-center justify-center text-stone-600 hover:bg-stone-100 disabled:text-stone-300 disabled:hover:bg-transparent"><ChevronRight className="w-4 h-4" /></button>
+            </span>
+        </div>
+    );
+}
 
 /**
  * Remboursements des courses (Elisa only). After each session: a photo of the receipt, the amount
  * (read from the photo, checked by her), and the app makes her « Demande de remboursement » with the
  * receipt attached and the e-mail, sent from her Gmail. Then « Payé » when the transfer arrives.
  */
-export default function RefundsPage() {
+export default function Page() {
+    return <Suspense fallback={null}><RefundsPage /></Suspense>;
+}
+
+function RefundsPage() {
+    const params = useSearchParams();
+    const router = useRouter();
     const [data, setData] = useState<Data | null>(null);
+    const [ready, setReady] = useState<Refund | null>(null);
+    const [todoPage, setTodoPage] = useState(0);
+    const [paidPage, setPaidPage] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [editing, setEditing] = useState<Row | null>(null);
     const [sending, setSending] = useState<Refund | null>(null);
@@ -59,6 +92,17 @@ export default function RefundsPage() {
         }
     }, []);
     useEffect(() => { load(); }, [load]);
+
+    // From the planning: /admin/remboursements?session=… opens that session's ticket (or its PDF)
+    const wanted = params.get('session');
+    useEffect(() => {
+        if (!data || !wanted) return;
+        const row = data.rows.find(r => r.sessionId === wanted);
+        if (row) {
+            if (row.refund) setReady(row.refund); else setEditing(row);
+        } else showToast('Séance trop ancienne ou introuvable ici', 'error');
+        router.replace('/admin/remboursements');
+    }, [data, wanted, router, showToast]);
 
     const setStatus = async (refund: Refund, status: Status, message: string) => {
         const res = await fetch(`/api/admin/refunds/${refund.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
@@ -99,7 +143,7 @@ export default function RefundsPage() {
 
     const refundLine = (r: Refund, actions: React.ReactNode, meta?: string) => (
         <div key={r.id} className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3.5">
-            <button type="button" onClick={() => setEditing(rowOf(r))} className="flex-1 min-w-0 text-left flex items-center gap-3 group">
+            <button type="button" onClick={() => setReady(r)} className="flex-1 min-w-0 text-left flex items-center gap-3 group">
                 <span className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><Wallet className="w-[18px] h-[18px]" /></span>
                 <span className="min-w-0">
                     <span className="flex items-center gap-2 text-[15px] font-semibold text-stone-900">
@@ -108,7 +152,7 @@ export default function RefundsPage() {
                     </span>
                     <span className="block t-meta">{dayLabel(r.sessionDate)}{r.shop ? ` · ${r.shop}` : ''}{meta ? ` · ${meta}` : ''}</span>
                 </span>
-                <span className="ml-auto font-semibold text-stone-900 tabular-nums">{euros(r.total)}</span>
+                <span className="ml-auto font-semibold text-stone-900 tabular-nums whitespace-nowrap">{euros(r.total)}</span>
             </button>
             <div className="flex items-center gap-2 sm:justify-end">{actions}</div>
         </div>
@@ -139,12 +183,12 @@ export default function RefundsPage() {
 
                 {/* 1 · Sessions with no refund yet */}
                 <section className="space-y-2">
-                    <h2 className="t-label px-1">Tickets à ajouter</h2>
+                    <h2 className="t-label px-1">Tickets à ajouter{todo.length > 0 && <span className="text-stone-400"> · {todo.length}</span>}</h2>
                     {todo.length === 0 ? (
                         <p className="text-sm text-stone-500 px-1">Tout est à jour.</p>
                     ) : (
                         <div className="rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100 overflow-hidden">
-                            {todo.map(r => (
+                            {todo.slice(todoPage * PAGE, (todoPage + 1) * PAGE).map(r => (
                                 <button key={r.sessionId} type="button" onClick={() => setEditing(r)} className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-stone-50 transition-colors">
                                     <span className="w-10 h-10 rounded-xl bg-rose-50 text-[#E1567A] flex items-center justify-center shrink-0"><Camera className="w-[18px] h-[18px]" /></span>
                                     <span className="min-w-0 flex-1">
@@ -156,6 +200,7 @@ export default function RefundsPage() {
                             ))}
                         </div>
                     )}
+                    <Pager page={Math.min(todoPage, Math.max(0, Math.ceil(todo.length / PAGE) - 1))} count={todo.length} onPage={setTodoPage} />
                 </section>
 
                 {/* 2 · Ready, not sent */}
@@ -165,11 +210,17 @@ export default function RefundsPage() {
                         <div className="rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100 overflow-hidden">
                             {drafts.map(r => refundLine(r, (
                                 <>
-                                    <a href={`/api/admin/refunds/${r.id}/pdf`} target="_blank" rel="noreferrer" className={`${pill} bg-white border border-stone-200 text-stone-700 hover:border-stone-300`}><FileText className="w-3.5 h-3.5" /> PDF</a>
-                                    <button type="button" onClick={() => setSending(r)} className={`${pill} bg-[#E1567A] text-white hover:bg-[#c94567]`}><Mail className="w-3.5 h-3.5" /> Envoyer</button>
+                                    <a href={`/api/admin/refunds/${r.id}/pdf?download=1`} onClick={() => setTimeout(load, 1500)} className={`${pill} bg-[#E1567A] text-white hover:bg-[#c94567]`}><Download className="w-3.5 h-3.5" /> PDF</a>
+                                    <button type="button" onClick={() => setStatus(r, 'sent', `${r.clientName} : marqué comme envoyé`)} className={`${pill} bg-white border border-stone-200 text-stone-700 hover:border-stone-300`}><Check className="w-3.5 h-3.5" /> Envoyé</button>
+                                    {data.mailLive ? (
+                                        <button type="button" onClick={() => setSending(r)} className={`${pill} bg-white border border-stone-200 text-stone-700 hover:border-stone-300`}><Mail className="w-3.5 h-3.5" /> E-mail</button>
+                                    ) : (
+                                        <span title="Bientôt : l’e-mail partira directement de l’app" className={`${pill} bg-stone-100 text-stone-400 cursor-not-allowed`}><Mail className="w-3.5 h-3.5" /> E-mail <Soon /></span>
+                                    )}
                                 </>
-                            )))}
+                            ), r.pdfDownloadedAt ? `PDF téléchargé ${shortWhen(r.pdfDownloadedAt)}` : 'PDF pas encore téléchargé'))}
                         </div>
+                        <p className="t-meta px-1">Téléchargez le PDF, envoyez-le au client, puis touchez « Envoyé ».</p>
                     </section>
                 )}
 
@@ -182,7 +233,7 @@ export default function RefundsPage() {
                                 const days = daysSince(r.sentAt);
                                 return refundLine(r, (
                                     <>
-                                        <button type="button" onClick={() => setSending(r)} className={`${pill} bg-white border border-stone-200 text-stone-700 hover:border-stone-300`}><Mail className="w-3.5 h-3.5" /> Renvoyer</button>
+                                        <a href={`/api/admin/refunds/${r.id}/pdf?download=1`} className={`${pill} bg-white border border-stone-200 text-stone-700 hover:border-stone-300`}><Download className="w-3.5 h-3.5" /> PDF</a>
                                         <button type="button" onClick={() => setStatus(r, 'paid', `${r.clientName} : remboursement reçu`)} className={`${pill} bg-emerald-600 text-white hover:bg-emerald-700`}><Check className="w-3.5 h-3.5" /> Payé</button>
                                     </>
                                 ), days >= 3 ? `envoyé il y a ${days} jours` : days >= 1 ? `envoyé il y a ${days} j` : 'envoyé aujourd’hui');
@@ -199,11 +250,12 @@ export default function RefundsPage() {
                         </button>
                         {showPaid && (
                             <div className="rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100 overflow-hidden">
-                                {paid.map(r => refundLine(r, (
+                                {paid.slice(paidPage * PAGE, (paidPage + 1) * PAGE).map(r => refundLine(r, (
                                     <button type="button" onClick={() => setStatus(r, 'sent', 'Remis en attente de paiement')} className="text-xs font-semibold text-stone-400 hover:text-stone-700 underline">Pas encore payé</button>
                                 )))}
                             </div>
                         )}
+                        {showPaid && <Pager page={paidPage} count={paid.length} onPage={setPaidPage} />}
                     </section>
                 )}
             </div>
@@ -216,9 +268,15 @@ export default function RefundsPage() {
                         if (next) {
                             const res = await fetch(`/api/admin/refunds/${id}`, { cache: 'no-store' });
                             const d = await res.json().catch(() => null);
-                            if (d?.refund) setSending(d.refund);
+                            if (d?.refund) setReady(d.refund);
                         } else showToast('Remboursement enregistré', 'check');
                     }} />
+            )}
+            {ready && (
+                <ReadyDialog refund={ready} mailLive={data.mailLive} onClose={() => { setReady(null); load(); }}
+                    onEdit={() => { const r = ready; setReady(null); setEditing(rowOf(r)); }}
+                    onEmail={() => { const r = ready; setReady(null); setSending(r); }}
+                    onSent={async () => { const r = ready; setReady(null); await setStatus(r, 'sent', `${r.clientName} : marqué comme envoyé`); }} />
             )}
             {sending && (
                 <SendDialog refund={sending} data={data} onClose={() => setSending(null)}
@@ -418,11 +476,11 @@ function TicketDialog({ row, onClose, onSaved, onDelete }: {
                     <div className="space-y-2">
                         <button type="button" disabled={saving || reading || groceries === null} onClick={() => save(true)}
                             className="w-full h-12 rounded-full bg-[#E1567A] text-white text-[15px] font-semibold disabled:bg-stone-300 flex items-center justify-center gap-2">
-                            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />} Préparer l’e-mail
+                            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />} Créer le PDF
                         </button>
                         <div className="flex items-center justify-between">
                             <button type="button" disabled={saving || reading || groceries === null} onClick={() => save(false)} className="text-sm font-semibold text-stone-500 hover:text-stone-800 disabled:text-stone-300">
-                                Enregistrer sans envoyer
+                                Enregistrer seulement
                             </button>
                             {r && (
                                 <button type="button" onClick={() => onDelete(r)} className="text-sm text-stone-400 hover:text-red-600 flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> Supprimer</button>
@@ -480,7 +538,7 @@ function SendDialog({ refund, data, onClose, onSent }: { refund: Refund; data: D
             <DialogContent className="sm:max-w-lg bg-white rounded-3xl p-6 max-h-[92vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="t-card-title text-left">E-mail à {refund.clientName}</DialogTitle>
-                    <p className="t-meta text-left">{euros(refund.total)} · référence {refund.reference}</p>
+                    <p className="t-meta text-left">{euros(refund.total)} · séance du {dayLabel(refund.sessionDate)}</p>
                 </DialogHeader>
                 <div className="space-y-3">
                     <label className="block space-y-1">
@@ -583,6 +641,53 @@ function SettingsDialog({ settings, onClose, onSaved }: { settings: Settings; on
                     <button type="button" disabled={busy} onClick={save} className="w-full h-12 rounded-full bg-stone-900 text-white text-[15px] font-semibold flex items-center justify-center gap-2">
                         {busy && <Loader2 className="w-4 h-4 animate-spin" />} Enregistrer
                     </button>
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+// ---------------------------------------------------------------- the PDF is ready
+
+function ReadyDialog({ refund, mailLive, onClose, onEdit, onEmail, onSent }: {
+    refund: Refund; mailLive: boolean; onClose: () => void; onEdit: () => void; onEmail: () => void; onSent: () => void;
+}) {
+    const [downloaded, setDownloaded] = useState(Boolean(refund.pdfDownloadedAt));
+    return (
+        <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+            <DialogContent className="sm:max-w-sm bg-white rounded-3xl p-6">
+                <DialogHeader>
+                    <span className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-1"><FileText className="w-6 h-6" /></span>
+                    <DialogTitle className="t-card-title text-left">PDF de {refund.clientName}</DialogTitle>
+                    <p className="t-meta text-left">
+                        {euros(refund.total)} · séance du {dayLabel(refund.sessionDate)}
+                        {refund.status === 'sent' ? ' · envoyé' : refund.status === 'paid' ? ' · payé' : ''}
+                    </p>
+                </DialogHeader>
+                <div className="space-y-2">
+                    <a href={`/api/admin/refunds/${refund.id}/pdf?download=1`} onClick={() => setDownloaded(true)}
+                        className="w-full h-12 rounded-full bg-[#E1567A] text-white text-[15px] font-semibold flex items-center justify-center gap-2 hover:bg-[#c94567]">
+                        <Download className="w-4 h-4" /> Télécharger le PDF
+                    </a>
+                    <a href={`/api/admin/refunds/${refund.id}/pdf`} target="_blank" rel="noreferrer" onClick={() => setDownloaded(true)}
+                        className="w-full h-11 rounded-full border border-stone-200 text-sm font-semibold text-stone-700 flex items-center justify-center gap-2 hover:border-stone-300">
+                        <FileText className="w-4 h-4" /> Voir le PDF
+                    </a>
+                    {mailLive ? (
+                        <button type="button" onClick={onEmail} className="w-full h-11 rounded-full border border-stone-200 text-sm font-semibold text-stone-700 flex items-center justify-center gap-2 hover:border-stone-300">
+                            <Mail className="w-4 h-4" /> Envoyer par e-mail
+                        </button>
+                    ) : (
+                        <span className="w-full h-11 rounded-full bg-stone-100 text-sm font-semibold text-stone-400 flex items-center justify-center gap-2 cursor-not-allowed">
+                            <Mail className="w-4 h-4" /> Envoyer par e-mail <Soon />
+                        </span>
+                    )}
+                    {refund.status === 'draft' && (
+                        <button type="button" onClick={onSent} className={`w-full h-11 rounded-full text-sm font-semibold flex items-center justify-center gap-2 ${downloaded ? 'bg-stone-900 text-white' : 'text-stone-500 hover:text-stone-800'}`}>
+                            <Check className="w-4 h-4" /> Je l’ai envoyé au client
+                        </button>
+                    )}
+                    <button type="button" onClick={onEdit} className="w-full text-xs font-semibold text-stone-400 hover:text-stone-700 pt-1">Modifier le montant ou le ticket</button>
                 </div>
             </DialogContent>
         </Dialog>

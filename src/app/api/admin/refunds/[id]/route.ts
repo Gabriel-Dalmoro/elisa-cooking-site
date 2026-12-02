@@ -5,6 +5,7 @@ import { buildRefundPdf, refundFileName } from '@/lib/refunds/pdf';
 import { defaultRefundMessage, refundHtml, refundSubject } from '@/lib/refunds/email';
 import { getCurrentStaff } from '@/lib/auth';
 import { sendMail } from '@/lib/mail/outbox';
+import { mailPausedResponse } from '@/lib/features';
 
 /**
  * One refund (Elisa only).
@@ -34,6 +35,8 @@ export async function POST(req: NextRequest, { params }: Params) {
         if (!refund) return err(new Error('Remboursement introuvable'), 404);
         const body = await req.json();
         if (body.action !== 'send') return err(new Error('Action inconnue'));
+        const paused = mailPausedResponse();
+        if (paused) return paused;
         const to = typeof body.to === 'string' ? body.to.trim() : '';
         if (!EMAIL.test(to)) return err(new Error('Adresse e-mail du client invalide'));
         const settings = await getRefundSettings();

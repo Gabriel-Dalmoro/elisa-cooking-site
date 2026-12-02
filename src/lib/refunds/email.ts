@@ -9,7 +9,7 @@ export function defaultRefundMessage(refund: Refund, s: RefundSettings): string 
         '',
         `Voici la demande de remboursement des courses pour la séance du ${frDate(refund.sessionDate)} : ${euros(refund.total)}. Le détail et le ticket de caisse sont dans le document joint.`,
         '',
-        `Merci de faire le virement sous 48 heures${s.iban ? ` sur ce compte : ${s.iban}` : ''}, en indiquant la référence ${refund.reference}.`,
+        `Merci de faire le virement sous 48 heures${s.iban ? ` sur ce compte : ${s.iban}` : ''}.`,
         '',
         'Belle journée,',
         s.signatureName || s.businessName

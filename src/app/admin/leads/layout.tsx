@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default function Layout({ children }: { children: React.ReactNode }) {
     return (
         <OwnerOnly>
-            <ComingSoon paused={!bookingLive()} title="Bientôt disponible"
+            <ComingSoon paused={!bookingLive()}
                 text="Ici arriveront les demandes du simulateur et les créneaux réservés par vos clients. On le met en route très bientôt.">
                 {children}
             </ComingSoon>

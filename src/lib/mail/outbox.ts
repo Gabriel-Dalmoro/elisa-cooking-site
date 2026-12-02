@@ -60,14 +60,28 @@ function explain(message: string): string {
 
 // ---------------------------------------------------------------- the connected Gmail account
 
-export interface MailAccount { email: string; connectedAt: string; lastError: string | null }
+export interface MailAccount { email: string; connectedAt: string; lastError: string | null; demo: boolean }
+
+// A preview without the Google setup gets a pretend Gmail, to try the whole flow (nothing is sent)
+const DEMO_TOKEN = 'demo';
 
 export async function getMailAccount(): Promise<MailAccount | null> {
-    const { data, error } = await db().from('mail_accounts').select('email, connected_at, last_error').eq('business_id', BUSINESS_ID).maybeSingle();
+    const { data, error } = await db().from('mail_accounts').select('email, connected_at, last_error, refresh_token_enc').eq('business_id', BUSINESS_ID).maybeSingle();
     if (error) throw new Error(explain(error.message));
     if (!data) return null;
-    const d = data as { email: string; connected_at: string; last_error: string | null };
-    return { email: d.email, connectedAt: d.connected_at, lastError: d.last_error };
+    const d = data as { email: string; connected_at: string; last_error: string | null; refresh_token_enc: string };
+    return { email: d.email, connectedAt: d.connected_at, lastError: d.last_error, demo: d.refresh_token_enc === DEMO_TOKEN };
+}
+
+/** Preview only: a pretend Gmail connection (no Google), so every screen can be tried. */
+export async function connectDemoAccount(email: string, connectedBy: string | null): Promise<void> {
+    if (!isTestEnvironment()) throw new Error('Le mode démo n’existe que sur un aperçu.');
+    const { error } = await db().from('mail_accounts').upsert({
+        business_id: BUSINESS_ID, provider: 'gmail', email, refresh_token_enc: DEMO_TOKEN, scope: 'demo',
+        connected_by: connectedBy && UUID.test(connectedBy) ? connectedBy : null,
+        connected_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString()
+    }, { onConflict: 'business_id' });
+    if (error) throw new Error(explain(error.message));
 }
 
 export async function saveMailAccount(input: { email: string; refreshToken: string; scope: string; connectedBy: string | null }): Promise<void> {
@@ -80,7 +94,7 @@ export async function saveMailAccount(input: { email: string; refreshToken: stri
 
 export async function disconnectMailAccount(): Promise<void> {
     const { data } = await db().from('mail_accounts').select('refresh_token_enc').eq('business_id', BUSINESS_ID).maybeSingle();
-    if (data) {
+    if (data && (data as { refresh_token_enc: string }).refresh_token_enc !== DEMO_TOKEN) {
         try { await revoke(decryptSecret((data as { refresh_token_enc: string }).refresh_token_enc)); } catch { /* already unusable */ }
     }
     const { error } = await db().from('mail_accounts').delete().eq('business_id', BUSINESS_ID);
@@ -92,6 +106,7 @@ async function sendingAccount(): Promise<{ email: string; token: string }> {
     if (error) throw new Error(explain(error.message));
     if (!data) throw new GmailAuthError('Gmail n’est pas connecté (page E-mails).');
     const a = data as { email: string; refresh_token_enc: string };
+    if (a.refresh_token_enc === DEMO_TOKEN) return { email: a.email, token: DEMO_TOKEN };
     return { email: a.email, token: await accessToken(decryptSecret(a.refresh_token_enc)) };
 }
 
@@ -150,6 +165,8 @@ export async function deliver(id: string): Promise<OutboxMessage> {
 
     const now = () => new Date().toISOString();
     try {
+        // Preview: « Simuler un échec » fails once, then works on « Réessayer »
+        if (isTestEnvironment() && row.kind === 'demo_fail' && row.attempts === 0) throw new Error('Échec simulé (aperçu) : touchez « Réessayer ».');
         // Preview: only the connection test (to the account itself) leaves; everything else stops here
         if (isTestEnvironment() && row.kind !== 'test') {
             await finish(id, { status: 'test', sent_at: now(), last_error: null, next_attempt_at: null });
@@ -157,6 +174,11 @@ export async function deliver(id: string): Promise<OutboxMessage> {
         }
         const account = await sendingAccount();
         if (row.kind === 'test' && row.to_email.toLowerCase() !== account.email) throw new Error('Un e-mail de test ne part que vers le compte connecté.');
+        // Demo Gmail: the test « leaves » without Google
+        if (account.token === DEMO_TOKEN) {
+            await finish(id, { status: 'test', from_email: account.email, sent_at: now(), last_error: null, next_attempt_at: null, attempts: row.attempts + 1 });
+            return afterSent(id);
+        }
         const attachments = [];
         for (const a of row.attachments || []) {
             const file = await db().storage.from(BUCKET).download(a.path);

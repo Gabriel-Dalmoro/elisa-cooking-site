@@ -14,17 +14,18 @@ interface Message {
     createdAt: string; sentAt: string | null;
 }
 interface Data {
-    account: { email: string; connectedAt: string; lastError: string | null } | null;
+    account: { email: string; connectedAt: string; lastError: string | null; demo: boolean } | null;
     messages: Message[];
     testMode: boolean;
-    setup: { oauth: boolean; key: boolean };
+    setup: { oauth: boolean; key: boolean; demo: boolean };
 }
 
-const KIND_LABEL: Record<string, string> = { grocery_refund: 'Remboursement courses', test: 'Test' };
+const KIND_LABEL: Record<string, string> = { grocery_refund: 'Remboursement courses', test: 'Test', demo_fail: 'Essai d’échec' };
 const when = (iso: string) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso));
 
 const CONNECT_RESULT: Record<string, { text: string; ok?: boolean }> = {
     connected: { text: 'Gmail est connecté. Les e-mails partent maintenant depuis votre adresse.', ok: true },
+    paused: { text: 'L’envoi des e-mails depuis l’app arrive très bientôt.' },
     cancelled: { text: 'Connexion annulée sur l’écran Google.' },
     expired: { text: 'La connexion a pris trop de temps. Recommencez.' },
     denied: { text: 'Seule Elisa peut connecter le Gmail.' },
@@ -65,7 +66,8 @@ function EmailsPage() {
     useEffect(() => { load(); }, [load]);
 
     const result = params.get('gmail');
-    const resultInfo = result ? (CONNECT_RESULT[result] || { text: `Connexion impossible : ${params.get('reason') || result}` }) : null;
+    // (the demo connection already has its own banner below)
+    const resultInfo = result && result !== 'connected_demo' ? (CONNECT_RESULT[result] || { text: `Connexion impossible : ${params.get('reason') || result}` }) : null;
 
     const act = async (key: string, init: RequestInit, ok: (d: { message?: Message }) => string) => {
         setBusy(key);
@@ -89,7 +91,7 @@ function EmailsPage() {
     };
 
     const account = data?.account;
-    const ready = data ? data.setup.oauth && data.setup.key : false;
+    const ready = data ? (data.setup.oauth && data.setup.key) || data.setup.demo : false;
 
     return (
         <div className="min-h-screen bg-[#FAFAF9] pb-10">
@@ -106,7 +108,9 @@ function EmailsPage() {
                     <>
                         {data.testMode && (
                             <div className="bg-violet-50 border border-violet-200 text-violet-900 rounded-2xl p-3 text-sm">
-                                Aperçu de test : les e-mails sont enregistrés ici mais ne partent pas. Seul l’e-mail de test (vers vous-même) part vraiment.
+                                {data.setup.demo
+                                    ? 'Aperçu en mode démo : la connexion Gmail est simulée (pas besoin de Google Cloud). Tout s’essaie ici, aucun e-mail ne part.'
+                                    : 'Aperçu de test : les e-mails sont enregistrés ici mais ne partent pas. Seul l’e-mail de test (vers vous-même) part vraiment.'}
                             </div>
                         )}
 
@@ -117,7 +121,10 @@ function EmailsPage() {
                                     <Mail className="w-5 h-5" />
                                 </span>
                                 <div className="flex-1 min-w-0 space-y-1">
-                                    <p className="t-card-title">{account ? 'Gmail connecté' : 'Connecter votre Gmail'}</p>
+                                    <p className="t-card-title flex items-center gap-2">
+                                        {account ? 'Gmail connecté' : 'Connecter votre Gmail'}
+                                        {account?.demo && <span className="rounded-full bg-violet-100 text-violet-700 px-2 py-px text-[11px] font-bold">DÉMO</span>}
+                                    </p>
                                     {account ? (
                                         <p className="text-sm text-stone-600">Les e-mails partent depuis <strong>{account.email}</strong>, et apparaissent dans vos « Messages envoyés ».</p>
                                     ) : (
@@ -144,6 +151,12 @@ function EmailsPage() {
                                             className="h-11 px-5 rounded-full text-sm font-semibold flex items-center gap-2 bg-white border border-stone-200 text-stone-800 hover:border-stone-300">
                                             {busy === 'test' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} M’envoyer un test
                                         </button>
+                                        {data.testMode && (
+                                            <button type="button" disabled={busy !== null} onClick={() => act('fail', { method: 'POST', body: JSON.stringify({ action: 'demo_fail' }) }, () => 'Essai créé')}
+                                                className="h-11 px-5 rounded-full text-sm font-semibold flex items-center gap-2 bg-white border border-dashed border-violet-300 text-violet-700 hover:bg-violet-50">
+                                                {busy === 'fail' ? <Loader2 className="w-4 h-4 animate-spin" /> : <AlertTriangle className="w-4 h-4" />} Simuler un échec
+                                            </button>
+                                        )}
                                         <button type="button" disabled={busy !== null} onClick={disconnect}
                                             className="h-11 px-4 rounded-full text-sm font-semibold flex items-center gap-2 text-stone-500 hover:text-red-600">
                                             <Unplug className="w-4 h-4" /> Déconnecter

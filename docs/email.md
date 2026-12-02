@@ -18,6 +18,13 @@ The app sends its own e-mails, from the business's own Gmail. No n8n.
 To use it in a new feature: `await sendMail({ kind, relatedId, to, subject, html, text, attachments })`
 from `src/lib/mail/outbox.ts`, and add what happens after sending in `afterSent()`.
 
+## On the live site and on previews
+
+- **Live site**: the E-mails page is greyed out « Bientôt » until `MAIL_LIVE=1` (Vercel, Production)
+  — after the Google setup below. Until then, refunds are downloaded as PDF and sent by hand.
+- **Previews without the Google setup**: « Connecter Gmail » connects a **demo Gmail** (no Google):
+  « M'envoyer un test », « Simuler un échec » → « Réessayer », and refunds all work; nothing is sent.
+
 ## One-time setup
 
 1. **Google Cloud** (same project as the calendar service account) → APIs & Services:
@@ -32,7 +39,7 @@ from `src/lib/mail/outbox.ts`, and add what happens after sending in `afterSent(
      (+ a preview's address + `/api/admin/mail/callback` to try it there).
 2. **Vercel** env (Production, and Preview to try): `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
    `MAIL_TOKEN_KEY` (any random text, 32+ characters — `openssl rand -base64 32`), `CRON_SECRET`
-   (random text; Vercel sends it to the daily job). Redeploy.
+   (random text; Vercel sends it to the daily job), then `MAIL_LIVE=1`. Redeploy.
 3. Supabase: migration **015**.
 4. Admin → E-mails → Connecter Gmail (as contactchefelisa@gmail.com) → M'envoyer un test.
 

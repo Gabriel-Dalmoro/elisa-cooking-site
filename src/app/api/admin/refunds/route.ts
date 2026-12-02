@@ -6,6 +6,7 @@ import { getRefundSettings, listRefundRows, missingSettings, saveReceipt, saveRe
 import { todayParis } from '@/lib/db/booking';
 import { isTestEnvironment } from '@/lib/testMode';
 import { getMailAccount } from '@/lib/mail/outbox';
+import { mailLive } from '@/lib/features';
 
 /**
  * Grocery refunds (Elisa only).
@@ -23,7 +24,7 @@ export async function GET() {
         const today = todayParis();
         const [settings, list, account] = await Promise.all([getRefundSettings(), listRefundRows(today), getMailAccount().catch(() => null)]);
         return NextResponse.json({
-            today, testMode: isTestEnvironment(), sendConfigured: Boolean(account && !account.lastError), sendFrom: account?.email || null,
+            today, testMode: isTestEnvironment(), mailLive: mailLive(), sendConfigured: Boolean(account && !account.lastError), sendFrom: account?.email || null,
             settings, missing: missingSettings(settings), ...list
         });
     } catch (e) {

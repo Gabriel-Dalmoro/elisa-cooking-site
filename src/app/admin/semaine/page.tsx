@@ -25,7 +25,8 @@ import {
     RotateCcw,
     Repeat,
     StickyNote,
-    Gift
+    Gift,
+    Wallet
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -54,6 +55,8 @@ export default function WeeklyOpsAdminDashboard() {
     const [copiedToken, setCopiedToken] = useState<string | null>(null);
     // « Lien envoyé » this week: clientId → when (ticked when the link is copied or sent)
     const [linkSends, setLinkSends] = useState<Record<string, string>>({});
+    // Grocery refunds of this week's sessions (Elisa only): sessionId → ticket added, PDF downloaded…
+    const [refunds, setRefunds] = useState<Record<string, { id: string; total: number; hasReceipt: boolean; status: 'draft' | 'sent' | 'paid'; pdfDownloadedAt: string | null }>>({});
     const [weekOffset, setWeekOffset] = useState<number>(0);
     const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
     
@@ -119,6 +122,7 @@ export default function WeeklyOpsAdminDashboard() {
             setAllClients(data.clients || []);
             setSeriesList(data.series || []);
             setLinkSends(data.linkSends || {});
+            setRefunds(data.refunds || {});
         } catch (e) {
             console.error('Error loading admin ops overview:', e);
         } finally {
@@ -139,6 +143,7 @@ export default function WeeklyOpsAdminDashboard() {
                     setWeekMenu(data.weekMenu);
                     setAllClients(data.clients || []);
                     setLinkSends(data.linkSends || {});
+            setRefunds(data.refunds || {});
                 } else {
                     loadWeekOverview(offset);
                 }
@@ -150,6 +155,7 @@ export default function WeeklyOpsAdminDashboard() {
             setAllClients(data.clients || []);
             setSeriesList(data.series || []);
             setLinkSends(data.linkSends || {});
+            setRefunds(data.refunds || {});
             if (data.chefView) return; // a chef has no Google Calendar: nothing was synced
             rememberSync(offset);
 
@@ -263,6 +269,7 @@ export default function WeeklyOpsAdminDashboard() {
         setDetailSessionId(sessionId);
     };
 
+    const todayParisIso = getParisDateTimeInfo(new Date()).isoDate;
     const detailStatus = detailSessionId ? slotStatuses.find(s => s.session.id === detailSessionId) || null : null;
 
     const handleResetSelection = async (status: SlotSessionStatus) => {
@@ -995,6 +1002,20 @@ export default function WeeklyOpsAdminDashboard() {
                                                         )}
                                                     </div>
 
+                                                    {/* Groceries to ask back, once the session has happened (Elisa only) */}
+                                                    {isOwner && !isUnmatchedClient && session.dateIso <= todayParisIso && (
+                                                        <Link href={`/admin/remboursements?session=${encodeURIComponent(session.id)}`}
+                                                            className={`mt-2 w-full text-[11px] font-semibold flex items-center justify-center gap-1 rounded-lg py-1 border ${
+                                                                refunds[session.id] ? 'text-emerald-700 border-emerald-200 bg-emerald-50/60' : 'text-[#c94567] border-rose-200 bg-rose-50/60'
+                                                            }`}>
+                                                            <Wallet className="w-3 h-3" />
+                                                            {!refunds[session.id] ? 'Ticket à ajouter'
+                                                                : refunds[session.id].status === 'paid' ? 'Courses remboursées'
+                                                                    : refunds[session.id].status === 'sent' ? 'Courses envoyées'
+                                                                        : refunds[session.id].pdfDownloadedAt ? 'PDF téléchargé' : 'Ticket ajouté'}
+                                                        </Link>
+                                                    )}
+
                                                     {(session.sessionNote || (session.extraDishes?.length || 0) > 0) && (
                                                         <div className="mt-2 space-y-1">
                                                             {session.sessionNote && (
@@ -1183,6 +1204,29 @@ export default function WeeklyOpsAdminDashboard() {
                                         }}
                                         onError={message => showToast(message, 'error')}
                                     />
+
+                                    {/* Groceries Elisa advanced for this session (Elisa only) */}
+                                    {isOwner && client.id && session.dateIso <= todayParisIso && (() => {
+                                        const refund = refunds[session.id];
+                                        const done = (text: string) => <span className="flex items-center gap-1.5 text-emerald-700"><Check className="w-3.5 h-3.5" />{text}</span>;
+                                        const todo = (text: string) => <span className="flex items-center gap-1.5 text-stone-500"><span className="w-3.5 h-3.5 rounded-full border-2 border-stone-300" />{text}</span>;
+                                        return (
+                                            <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3 space-y-2">
+                                                <p className="font-bold text-stone-700 flex items-center gap-1.5"><Wallet className="w-3.5 h-3.5 text-[#E1567A]" /> Courses avancées</p>
+                                                <div className="space-y-1">
+                                                    {refund ? done(`Ticket ajouté · ${refund.total.toFixed(2).replace('.', ',')} €`) : todo('Ticket pas encore ajouté')}
+                                                    {refund && (refund.pdfDownloadedAt
+                                                        ? done(`PDF téléchargé le ${new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' }).format(new Date(refund.pdfDownloadedAt))}`)
+                                                        : todo('PDF pas encore téléchargé'))}
+                                                    {refund && (refund.status === 'paid' ? done('Remboursé par le client') : refund.status === 'sent' ? done('Envoyé au client · en attente du virement') : todo('Pas encore envoyé au client'))}
+                                                </div>
+                                                <Link href={`/admin/remboursements?session=${encodeURIComponent(session.id)}`}
+                                                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white border border-stone-300 font-semibold text-stone-800 hover:border-stone-400">
+                                                    {refund ? 'Voir le PDF' : 'Ajouter le ticket'} <ChevronRight className="w-3.5 h-3.5" />
+                                                </Link>
+                                            </div>
+                                        );
+                                    })()}
 
                                     {/* Who cooks it: Elisa assigns; a session created in the app can be moved */}
                                     {(isOwner && activeChefs.length > 0) || !session.gcalEventId ? (

@@ -30,6 +30,7 @@ export interface Refund {
     status: RefundStatus;
     sentAt: string | null;
     paidAt: string | null;
+    pdfDownloadedAt: string | null;
     isTest: boolean;
     createdAt: string;
 }
@@ -47,6 +48,7 @@ export interface RefundSettings {
 }
 
 import { DEFAULT_REFUND_TERMS } from '../refunds/terms';
+import { ELISA_REFUND_DEFAULTS as D } from '../refunds/defaults';
 export { DEFAULT_REFUND_TERMS };
 
 /** A session that has taken place, with its refund if one was started. */
@@ -65,7 +67,7 @@ interface DbRefund {
     id: string; session_id: string | null; client_id: string | null; client_name: string; client_email: string | null;
     session_date: string; shop: string | null; groceries_amount: string | number; pastry_amount: string | number | null;
     travel_amount: string | number | null; total: string | number; reference: string; receipt_path: string | null;
-    status: RefundStatus; sent_at: string | null; paid_at: string | null; is_test: boolean; created_at: string;
+    status: RefundStatus; sent_at: string | null; paid_at: string | null; pdf_downloaded_at?: string | null; is_test: boolean; created_at: string;
 }
 
 const num = (v: string | number | null) => (v === null || v === undefined ? null : Number(v));
@@ -78,7 +80,7 @@ function toRefund(r: DbRefund): Refund {
         sessionDate: r.session_date, shop: r.shop || '', groceriesAmount: Number(r.groceries_amount),
         pastryAmount: num(r.pastry_amount), travelAmount: num(r.travel_amount), total: Number(r.total),
         reference: r.reference, hasReceipt: Boolean(r.receipt_path), receiptPath: r.receipt_path,
-        status: r.status, sentAt: r.sent_at, paidAt: r.paid_at, isTest: r.is_test, createdAt: r.created_at
+        status: r.status, sentAt: r.sent_at, paidAt: r.paid_at, pdfDownloadedAt: r.pdf_downloaded_at ?? null, isTest: r.is_test, createdAt: r.created_at
     };
 }
 
@@ -98,14 +100,14 @@ export async function getRefundSettings(): Promise<RefundSettings> {
     if (error) throw new Error(explain(error.message));
     const b = (data || {}) as Record<string, string | null>;
     return {
-        businessName: b.name || '',
-        legalName: b.legal_name || '',
-        signatureName: b.signature_name || '',
-        address: b.address || '',
-        phone: b.phone || '',
-        contactEmail: b.contact_email || '',
-        iban: b.iban || '',
-        bic: b.bic || '',
+        businessName: b.name || D.businessName,
+        legalName: b.legal_name || D.legalName,
+        signatureName: b.signature_name || D.signatureName,
+        address: b.address || D.address,
+        phone: b.phone || D.phone,
+        contactEmail: b.contact_email || D.contactEmail,
+        iban: b.iban || D.iban,
+        bic: b.bic || D.bic,
         terms: b.refund_terms || DEFAULT_REFUND_TERMS
     };
 }
@@ -249,4 +251,21 @@ export async function deleteRefund(refund: Refund): Promise<void> {
     if (refund.receiptPath) await db().storage.from(BUCKET).remove([refund.receiptPath]);
     const { error } = await db().from('grocery_refunds').delete().eq('id', refund.id);
     if (error) throw new Error(explain(error.message));
+}
+
+/** The PDF was opened or downloaded (shown in the planning). Never blocks the PDF itself. */
+export async function markPdfDownloaded(id: string): Promise<void> {
+    await db().from('grocery_refunds').update({ pdf_downloaded_at: new Date().toISOString() }).eq('id', id).then(() => undefined, () => undefined);
+}
+
+/** For the planning: the refund of each session, if any (Elisa only; nothing if migration 014 isn't run). */
+export interface SessionRefund { id: string; total: number; hasReceipt: boolean; status: RefundStatus; pdfDownloadedAt: string | null }
+export async function refundsForSessions(sessionIds: string[]): Promise<Record<string, SessionRefund>> {
+    if (!sessionIds.length) return {};
+    const { data, error } = await db().from('grocery_refunds').select('*').in('session_id', sessionIds);
+    if (error || !data) return {};
+    const live = !isTestEnvironment();
+    return Object.fromEntries((data as DbRefund[]).map(toRefund).filter(r => r.sessionId && !(live && r.isTest)).map(r => [r.sessionId!, {
+        id: r.id, total: r.total, hasReceipt: r.hasReceipt, status: r.status, pdfDownloadedAt: r.pdfDownloadedAt
+    }]));
 }

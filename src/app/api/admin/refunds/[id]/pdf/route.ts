@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireOwner } from '@/lib/auth';
-import { getReceipt, getRefund, getRefundSettings } from '@/lib/db/refunds';
+import { getReceipt, getRefund, getRefundSettings, markPdfDownloaded } from '@/lib/db/refunds';
 import { buildRefundPdf, refundFileName } from '@/lib/refunds/pdf';
 
 /** GET → the document as a PDF (opened in the browser; ?download=1 to save it). */
@@ -12,6 +12,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         if (!refund) return NextResponse.json({ error: 'Remboursement introuvable' }, { status: 404 });
         const pdf = await buildRefundPdf(refund, await getRefundSettings(), await getReceipt(refund));
         const name = refundFileName(refund);
+        await markPdfDownloaded(refund.id);
         return new NextResponse(Buffer.from(pdf), {
             headers: {
                 'Content-Type': 'application/pdf',
