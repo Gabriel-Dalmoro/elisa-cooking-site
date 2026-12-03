@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The brand fonts (Playfair Display, Geist) are read from disk to draw the PDFs: ship them with those routes
+  outputFileTracingIncludes: {
+    '/api/admin/refunds/**': ['./public/fonts/**/*'],
+    '/api/admin/guide/**': ['./public/fonts/**/*']
+  },
   images: {
     remotePatterns: [
       {

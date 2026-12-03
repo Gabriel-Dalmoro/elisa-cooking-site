@@ -260,7 +260,7 @@ function RefundsPage() {
                         load();
                     }} />
             )}
-            {settingsOpen && <SettingsDialog settings={data.settings} guide={data.guide} onClose={() => setSettingsOpen(false)} onSaved={() => { setSettingsOpen(false); showToast('Coordonnées enregistrées', 'check'); load(); }} />}
+            {settingsOpen && <SettingsDialog settings={data.settings} onClose={() => setSettingsOpen(false)} onSaved={() => { setSettingsOpen(false); showToast('Coordonnées enregistrées', 'check'); load(); }} />}
             {toastElement}
             {confirmDialog}
         </div>

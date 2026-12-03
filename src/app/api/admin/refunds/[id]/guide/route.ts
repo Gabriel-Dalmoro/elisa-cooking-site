@@ -1,40 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireOwner } from '@/lib/auth';
 import { getRefund } from '@/lib/db/refunds';
+import { getWeekStartForDate } from '@/lib/dateUtils';
 import { sessionGuideDishes } from '@/lib/refunds/guide';
-import { saveDishNote } from '@/lib/refunds/reheat';
 
-/**
- * The reheating guide of a refund's session (Elisa only).
- * GET → its dishes with how to keep and reheat each
- * PUT { dishName, note } → a note for that dish, used every time it comes back (empty = the rule)
- */
-type Params = { params: Promise<{ id: string }> };
-const err = (e: unknown, status = 400) => NextResponse.json({ error: e instanceof Error ? e.message : 'Erreur serveur' }, { status });
-
-export async function GET(_req: NextRequest, { params }: Params) {
+/** GET → the dishes of the refund's session in the guide (and which still use a template), and its week. */
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const denied = await requireOwner();
     if (denied) return denied;
     try {
         const refund = await getRefund((await params).id);
-        if (!refund) return err(new Error('Remboursement introuvable'), 404);
-        return NextResponse.json({ dishes: await sessionGuideDishes(refund) });
+        if (!refund) return NextResponse.json({ error: 'Remboursement introuvable' }, { status: 404 });
+        const dishes = await sessionGuideDishes(refund);
+        return NextResponse.json({ weekStart: getWeekStartForDate(refund.sessionDate), dishes: dishes.map(d => ({ name: d.name, source: d.source })) });
     } catch (e) {
-        return err(e, 500);
-    }
-}
-
-export async function PUT(req: NextRequest, { params }: Params) {
-    const denied = await requireOwner();
-    if (denied) return denied;
-    try {
-        const refund = await getRefund((await params).id);
-        if (!refund) return err(new Error('Remboursement introuvable'), 404);
-        const body = await req.json();
-        if (typeof body.dishName !== 'string' || typeof body.note !== 'string') return err(new Error('Données invalides'));
-        await saveDishNote(body.dishName, body.note);
-        return NextResponse.json({ dishes: await sessionGuideDishes(refund) });
-    } catch (e) {
-        return err(e);
+        return NextResponse.json({ error: e instanceof Error ? e.message : 'Erreur serveur' }, { status: 500 });
     }
 }

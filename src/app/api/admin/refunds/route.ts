@@ -3,7 +3,6 @@ import { requireOwner } from '@/lib/auth';
 import { getSession } from '@/lib/db/sessions';
 import { getClientById } from '@/lib/db/clients';
 import { getRefundSettings, listRefundRows, missingSettings, saveRefund, saveRefundSettings, type ReceiptInput } from '@/lib/db/refunds';
-import { getGuideSettings, saveGuideSettings } from '@/lib/refunds/reheat';
 import { todayParis } from '@/lib/db/booking';
 import { isTestEnvironment } from '@/lib/testMode';
 import { getMailAccount } from '@/lib/mail/outbox';
@@ -12,7 +11,7 @@ import { mailLive } from '@/lib/features';
 /**
  * Grocery refunds (Elisa only).
  * GET → sessions of the last weeks with their refund, the document's details (bank…)
- * PUT { settings?, guide? } → saves the details shown on the document, and the reheating guide's rules
+ * PUT { settings } → saves the details shown on the document
  * POST { sessionId, receipts: [{ id?, shop, amount, photo? }], recipients: [], pastryAmount, travelAmount }
  *   → saves the refund and its receipts (photo: a JPEG data URL, already made small by the browser;
  *     an existing receipt without a new photo keeps its own)
@@ -24,10 +23,10 @@ export async function GET() {
     if (denied) return denied;
     try {
         const today = todayParis();
-        const [settings, list, account, guide] = await Promise.all([getRefundSettings(), listRefundRows(today), getMailAccount().catch(() => null), getGuideSettings().catch(() => null)]);
+        const [settings, list, account] = await Promise.all([getRefundSettings(), listRefundRows(today), getMailAccount().catch(() => null)]);
         return NextResponse.json({
             today, testMode: isTestEnvironment(), mailLive: mailLive(), sendConfigured: Boolean(account && !account.lastError), sendFrom: account?.email || null,
-            settings, guide, missing: missingSettings(settings), ...list
+            settings, missing: missingSettings(settings), ...list
         });
     } catch (e) {
         return err(e, 500);
@@ -40,9 +39,8 @@ export async function PUT(req: NextRequest) {
     try {
         const body = await req.json();
         if (body.settings) await saveRefundSettings(body.settings);
-        if (body.guide) await saveGuideSettings(body.guide);
         const settings = await getRefundSettings();
-        return NextResponse.json({ success: true, settings, guide: await getGuideSettings(), missing: missingSettings(settings) });
+        return NextResponse.json({ success: true, settings, missing: missingSettings(settings) });
     } catch (e) {
         return err(e);
     }

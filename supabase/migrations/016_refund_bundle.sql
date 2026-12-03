@@ -2,8 +2,9 @@
 -- 016 — Grocery refunds, after Elisa's feedback:
 --   * several receipts for one session (each with its photo, shop and amount);
 --   * several e-mail addresses per refund (husband and wife…), remembered for next time;
---   * the reheating guide sent with it: rules per kind of dish (meat, fish, vegetarian, vegan),
---     and a note per dish that replaces the rule whenever that dish comes back.
+--   * the reheating guide (« Guide de réchauffage & dégustation »), as Elisa writes it: per week, a
+--     « Conseil de la Cheffe », and per dish a card (DLC, freezing, how to reheat) written once and
+--     used again every time the dish comes back on the menu.
 -- Run ONCE in Supabase Dashboard > SQL Editor. Additive only, safe to re-run. Needs 014.
 -- =========================================================
 
@@ -32,22 +33,40 @@ alter table public.grocery_refunds add column if not exists recipients text[] no
 update public.grocery_refunds set recipients = array[client_email]
 where cardinality(recipients) = 0 and coalesce(client_email, '') <> '';
 
--- 3. The reheating guide: the business's rules per kind of dish ({ intro, rules: {viande, …}, outro })
-alter table public.businesses add column if not exists reheat_guide jsonb;
+-- 3. The reheating guide
+alter table public.businesses add column if not exists reheat_guide jsonb;   -- { closing } and other wording
 
---    …and a note per dish (by its name), used instead of the rule each time the dish comes back
+--    A card per dish, by its name: how long it keeps, freezing, how to reheat it (one or more ways)
 create table if not exists public.dish_reheat_notes (
     business_id uuid not null default '00000000-0000-0000-0000-000000000001' references public.businesses(id) on delete cascade,
     dish_key text not null,            -- the dish name, lower case, without accents
     dish_name text not null,
-    note text not null,
+    note text,
     updated_at timestamptz not null default now(),
     primary key (business_id, dish_key)
+);
+alter table public.dish_reheat_notes alter column note drop not null;
+alter table public.dish_reheat_notes add column if not exists methods jsonb not null default '[]'::jsonb;  -- [{ label: « Four (Recommandé) », text }]
+alter table public.dish_reheat_notes add column if not exists fridge_text text;      -- « 3 à 4 jours » (else the dish's own days)
+alter table public.dish_reheat_notes add column if not exists freezable boolean;     -- else the dish's own setting
+alter table public.dish_reheat_notes add column if not exists freeze_text text;      -- « jusqu'à 2 mois », « altération du labneh »
+alter table public.dish_reheat_notes add column if not exists warning text;          -- « Frais recommandé »
+
+--    The week's « Conseil de la Cheffe »: a greeting and a few tips
+create table if not exists public.guide_weeks (
+    business_id uuid not null default '00000000-0000-0000-0000-000000000001' references public.businesses(id) on delete cascade,
+    week_start date not null,
+    greeting text,
+    tips jsonb not null default '[]'::jsonb,   -- [{ title: « Douceur pour les poissons », text }]
+    updated_at timestamptz not null default now(),
+    primary key (business_id, week_start)
 );
 
 alter table public.grocery_receipts enable row level security;
 alter table public.dish_reheat_notes enable row level security;
+alter table public.guide_weeks enable row level security;
 revoke all on table public.grocery_receipts from anon;
 revoke all on table public.dish_reheat_notes from anon;
+revoke all on table public.guide_weeks from anon;
 
 commit;

@@ -1,6 +1,6 @@
 import {
     BookHeart, Calculator, Calendar, CalendarClock, Gift, Home, Image as ImageIcon, Inbox, Mail, Navigation,
-    Receipt, ShoppingCart, UserPlus, Users, Utensils, Wallet, type LucideIcon
+    Flame, Receipt, ShoppingCart, UserPlus, Users, Utensils, Wallet, type LucideIcon
 } from 'lucide-react';
 
 /**
@@ -64,6 +64,7 @@ export const NAV_GROUPS: NavGroup[] = [
         title: 'Cuisine',
         items: [
             { href: '/admin/recettes', icon: Utensils, label: 'Menu & recettes', description: 'Les plats de la semaine, les recettes et la banque de recettes.', roles: OWNER, module: 'menu' },
+            { href: '/admin/guide', icon: Flame, label: 'Guide de réchauffage', description: 'Le conseil de la semaine et, pour chaque plat, comment le conserver et le réchauffer.', roles: OWNER, module: 'menu' },
             { href: '/admin/courses', icon: ShoppingCart, label: 'Liste de courses', description: 'Une seule liste pour plusieurs clients, avec la part de chacun.', roles: ALL, module: 'menu' }
         ]
     },

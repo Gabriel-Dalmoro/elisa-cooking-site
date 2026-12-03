@@ -1,5 +1,6 @@
 import type { Refund, RefundSettings } from '../db/refunds';
 import { euros, frDate } from './pdf';
+import { brandTextEmail } from '../brand/email';
 
 /** The e-mail that goes with the document, in Elisa's voice. `message` is what she can edit. */
 export function defaultRefundMessage(refund: Refund, s: RefundSettings): string {
@@ -21,9 +22,7 @@ export function refundSubject(refund: Refund): string {
     return `Remboursement des courses – séance du ${frDate(refund.sessionDate)}`;
 }
 
-const esc = (t: string) => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-
+/** Elisa's message, in the brand frame (it's from her, so no big title: her words first). */
 export function refundHtml(message: string): string {
-    const body = message.split(/\n{2,}/).map(p => `<p style="margin:0 0 14px;">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:24px 16px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#1c1917;font-size:15px;line-height:1.6;"><div style="max-width:560px;">${body}</div></body></html>`;
+    return brandTextEmail(message, { preheader: 'Votre demande de remboursement des courses et le guide de réchauffage de vos plats.', footer: 'Pièces jointes : la demande de remboursement (avec les tickets) et le guide de réchauffage.' });
 }

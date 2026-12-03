@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronDown, Copy, Download, ExternalLink, FileText, Flame, Loader2, Mail, Pencil, Share2, Undo2 } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, FileText, Flame, Loader2, Mail, Share2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
-    dayLabel, euros, inputCls, KIND_LABEL, RecipientsInput, Soon,
-    type Data, type Guide, type GuideDish, type Refund, type ReheatKind, type Settings
+    dayLabel, euros, inputCls, RecipientsInput, Soon,
+    type Data, type Refund, type Settings
 } from './shared';
 
 const pdfUrl = (id: string, guide: boolean, download = false) =>
@@ -24,62 +24,24 @@ function useEmailText(id: string) {
     return { subject, setSubject, message, setMessage };
 }
 
-// ---------------------------------------------------------------- the reheating guide, checked dish by dish
+// ---------------------------------------------------------------- the client's guide: ready, or dishes to check
 
-function GuidePreview({ refundId }: { refundId: string }) {
-    const [dishes, setDishes] = useState<GuideDish[] | null>(null);
-    const [editing, setEditing] = useState<string | null>(null);
-    const [draft, setDraft] = useState('');
-    const [busy, setBusy] = useState(false);
-    const [problem, setProblem] = useState<string | null>(null);
+function GuideStatus({ refundId }: { refundId: string }) {
+    const [info, setInfo] = useState<{ weekStart: string; dishes: { name: string; source: 'card' | 'template' }[] } | null>(null);
     useEffect(() => {
-        fetch(`/api/admin/refunds/${refundId}/guide`, { cache: 'no-store' }).then(r => r.json()).then(d => setDishes(d.dishes || [])).catch(() => setDishes([]));
+        fetch(`/api/admin/refunds/${refundId}/guide`, { cache: 'no-store' }).then(r => r.json()).then(d => setInfo(d.dishes ? d : { weekStart: '', dishes: [] })).catch(() => setInfo({ weekStart: '', dishes: [] }));
     }, [refundId]);
-
-    const save = async (dishName: string, note: string) => {
-        setBusy(true);
-        setProblem(null);
-        const res = await fetch(`/api/admin/refunds/${refundId}/guide`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dishName, note }) });
-        const d = await res.json().catch(() => ({}));
-        if (res.ok) { setDishes(d.dishes); setEditing(null); } else setProblem(d.error || 'Impossible');
-        setBusy(false);
-    };
-
-    if (!dishes) return <div className="flex justify-center py-4 text-stone-400"><Loader2 className="w-4 h-4 animate-spin" /></div>;
-    if (!dishes.length) return <p className="text-sm text-stone-500">Aucun plat trouvé pour cette séance (choix du client pas encore faits ?). Le guide sera vide.</p>;
-    return (
-        <div className="space-y-2">
-            {dishes.map(d => (
-                <div key={d.name} className="border-l-[3px] border-[#E1567A] pl-3 py-0.5 space-y-1">
-                    <p className="text-sm font-semibold text-stone-900">{d.name}</p>
-                    <p className="text-[11px] font-medium text-[#c94567]">
-                        {[d.kind !== 'autre' && KIND_LABEL[d.kind], d.fridgeDays && `${d.fridgeDays} j au frigo`, d.freezable === true ? 'se congèle' : d.freezable === false ? 'ne se congèle pas' : null].filter(Boolean).join(' · ')}
-                    </p>
-                    {editing === d.name ? (
-                        <div className="space-y-1.5">
-                            <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={3} autoFocus
-                                className="w-full rounded-xl border border-stone-200 p-2.5 text-sm leading-relaxed focus:outline-none focus:border-[#E1567A]" />
-                            <div className="flex flex-wrap items-center gap-2">
-                                <button type="button" disabled={busy || !draft.trim()} onClick={() => save(d.name, draft)} className="h-8 px-3 rounded-full bg-stone-900 text-white text-xs font-semibold disabled:bg-stone-300">Enregistrer pour ce plat</button>
-                                <button type="button" onClick={() => setEditing(null)} className="text-xs font-semibold text-stone-500">Annuler</button>
-                            </div>
-                            <p className="t-meta">Gardé pour ce plat : il sera repris chaque fois qu’il revient au menu.</p>
-                        </div>
-                    ) : (
-                        <>
-                            <p className="text-sm text-stone-600 leading-relaxed">{d.text}</p>
-                            <div className="flex items-center gap-3">
-                                <button type="button" onClick={() => { setEditing(d.name); setDraft(d.text); }} className="text-xs font-semibold text-stone-500 hover:text-stone-900 flex items-center gap-1"><Pencil className="w-3 h-3" /> Modifier pour ce plat</button>
-                                {d.fromNote && (
-                                    <button type="button" disabled={busy} onClick={() => save(d.name, '')} className="text-xs font-semibold text-stone-400 hover:text-stone-800 flex items-center gap-1"><Undo2 className="w-3 h-3" /> Règle « {KIND_LABEL[d.kind]} »</button>
-                                )}
-                            </div>
-                        </>
-                    )}
-                </div>
-            ))}
-            {problem && <p className="text-xs text-amber-800">{problem}</p>}
-        </div>
+    if (!info) return null;
+    const toCheck = info.dishes.filter(d => d.source === 'template');
+    const link = `/admin/guide${info.weekStart ? `?week=${info.weekStart}` : ''}`;
+    if (!info.dishes.length) return <p className="t-meta px-1">Aucun plat trouvé pour cette séance : le guide sera vide.</p>;
+    return toCheck.length ? (
+        <a href={link} className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 hover:border-amber-300">
+            <Flame className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            <span><strong>{toCheck.length} plat{toCheck.length > 1 ? 's' : ''} à vérifier</strong> dans le guide ({toCheck.map(d => d.name).join(', ')}). Ouvrir le guide de la semaine →</span>
+        </a>
+    ) : (
+        <a href={link} className="flex items-center gap-1.5 px-1 text-xs font-semibold text-emerald-700 hover:underline"><Check className="w-3.5 h-3.5" /> Guide prêt : {info.dishes.length} plat{info.dishes.length > 1 ? 's' : ''}</a>
     );
 }
 
@@ -94,7 +56,6 @@ export function ReadyDialog({ refund, data, onClose, onEdit, onEmail, onSent, on
     onRecipients: (r: string[]) => void;
 }) {
     const [recipients, setRecipients] = useState(refund.recipients);
-    const [guideOpen, setGuideOpen] = useState(false);
     const [downloaded, setDownloaded] = useState(Boolean(refund.pdfDownloadedAt));
     const [copied, setCopied] = useState(false);
     const [sharing, setSharing] = useState(false);
@@ -157,10 +118,7 @@ export function ReadyDialog({ refund, data, onClose, onEdit, onEmail, onSent, on
                         <p className="t-label">Documents</p>
                         {doc(false)}
                         {doc(true)}
-                        <button type="button" onClick={() => setGuideOpen(v => !v)} className="text-xs font-semibold text-stone-500 hover:text-stone-900 flex items-center gap-1 px-1">
-                            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${guideOpen ? 'rotate-180' : ''}`} /> Vérifier le guide plat par plat
-                        </button>
-                        {guideOpen && <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3"><GuidePreview refundId={refund.id} /></div>}
+                        <GuideStatus refundId={refund.id} />
                     </section>
 
                     <section className="space-y-1.5">
@@ -272,14 +230,10 @@ export function SendDialog({ refund, data, onClose, onSent }: { refund: Refund; 
     );
 }
 
-// ---------------------------------------------------------------- her details and the guide's rules
+// ---------------------------------------------------------------- her details on the documents
 
-const KINDS: ReheatKind[] = ['viande', 'poisson', 'vegetarien', 'vegan', 'autre'];
-
-export function SettingsDialog({ settings, guide, onClose, onSaved }: { settings: Settings; guide: Guide | null; onClose: () => void; onSaved: () => void }) {
-    const [tab, setTab] = useState<'doc' | 'guide'>('doc');
+export function SettingsDialog({ settings, onClose, onSaved }: { settings: Settings; onClose: () => void; onSaved: () => void }) {
     const [s, setS] = useState(settings);
-    const [g, setG] = useState<Guide | null>(guide);
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     const field = (key: keyof Settings, label: string, placeholder = '') => (
@@ -288,16 +242,10 @@ export function SettingsDialog({ settings, guide, onClose, onSaved }: { settings
             <input value={s[key]} onChange={e => setS({ ...s, [key]: e.target.value })} placeholder={placeholder} className={inputCls} />
         </label>
     );
-    const area = (label: string, value: string, set: (v: string) => void, rows = 3) => (
-        <label className="block space-y-1">
-            <span className="text-xs font-semibold text-stone-600">{label}</span>
-            <textarea value={value} onChange={e => set(e.target.value)} rows={rows} className="w-full rounded-xl border border-stone-200 p-3 text-sm leading-relaxed focus:outline-none focus:border-[#E1567A]" />
-        </label>
-    );
     const save = async () => {
         setBusy(true);
         setProblem(null);
-        const res = await fetch('/api/admin/refunds', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings: s, guide: g || undefined }) });
+        const res = await fetch('/api/admin/refunds', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings: s }) });
         const d = await res.json().catch(() => ({}));
         if (res.ok) onSaved(); else { setProblem(d.error || 'Enregistrement impossible'); setBusy(false); }
     };
@@ -305,35 +253,21 @@ export function SettingsDialog({ settings, guide, onClose, onSaved }: { settings
         <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
             <DialogContent className="sm:max-w-lg bg-white rounded-3xl p-6 max-h-[92vh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle className="t-card-title text-left">Réglages des documents</DialogTitle>
-                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-100 mt-2">
-                        {([['doc', 'Vos coordonnées'], ['guide', 'Guide de réchauffage']] as const).map(([k, label]) => (
-                            <button key={k} type="button" onClick={() => setTab(k)} className={`h-9 rounded-lg text-sm font-semibold ${tab === k ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'}`}>{label}</button>
-                        ))}
-                    </div>
+                    <DialogTitle className="t-card-title text-left">Vos coordonnées sur les documents</DialogTitle>
+                    <p className="t-meta text-left">Une seule fois : reprises sur chaque demande de remboursement. Le guide de réchauffage a sa page (Cuisine → Guide de réchauffage).</p>
                 </DialogHeader>
                 <div className="space-y-3">
-                    {tab === 'doc' ? (
-                        <>
-                            <div className="grid sm:grid-cols-2 gap-3">{field('signatureName', 'Signature', 'Elisa Curtelin')}{field('phone', 'Téléphone')}</div>
-                            {field('address', 'Adresse')}
-                            {field('contactEmail', 'E-mail')}
-                            <p className="t-label pt-2">Compte bancaire</p>
-                            {field('legalName', 'Titulaire du compte')}
-                            <div className="grid sm:grid-cols-[1fr_9rem] gap-3">{field('iban', 'IBAN')}{field('bic', 'BIC')}</div>
-                            {area('Délai de paiement et retard', s.terms, v => setS({ ...s, terms: v }), 6)}
-                            <p className="t-meta">« - » au début d’une ligne = une puce · **texte** = en gras.</p>
-                        </>
-                    ) : g ? (
-                        <>
-                            <p className="text-sm text-stone-600">Chaque plat reçoit le texte de sa catégorie, sauf si vous lui avez écrit le sien (« Modifier pour ce plat » dans le guide).</p>
-                            {area('Introduction', g.intro, v => setG({ ...g, intro: v }), 2)}
-                            {KINDS.map(k => <React.Fragment key={k}>{area(KIND_LABEL[k], g.rules[k], v => setG({ ...g, rules: { ...g.rules, [k]: v } }))}</React.Fragment>)}
-                            {area('À la fin', g.outro, v => setG({ ...g, outro: v }), 2)}
-                        </>
-                    ) : (
-                        <p className="text-sm text-amber-800">Lancez la migration 016 pour régler le guide.</p>
-                    )}
+                    <div className="grid sm:grid-cols-2 gap-3">{field('signatureName', 'Signature', 'Elisa Curtelin')}{field('phone', 'Téléphone')}</div>
+                    {field('address', 'Adresse')}
+                    {field('contactEmail', 'E-mail')}
+                    <p className="t-label pt-2">Compte bancaire</p>
+                    {field('legalName', 'Titulaire du compte')}
+                    <div className="grid sm:grid-cols-[1fr_9rem] gap-3">{field('iban', 'IBAN')}{field('bic', 'BIC')}</div>
+                    <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-stone-600">Délai de paiement et retard</span>
+                        <textarea value={s.terms} onChange={e => setS({ ...s, terms: e.target.value })} rows={6} className="w-full rounded-xl border border-stone-200 p-3 text-sm leading-relaxed focus:outline-none focus:border-[#E1567A]" />
+                    </label>
+                    <p className="t-meta">« - » au début d’une ligne = une puce · **texte** = en gras.</p>
                     {problem && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">{problem}</p>}
                     <button type="button" disabled={busy} onClick={save} className="w-full h-12 rounded-full bg-stone-900 text-white text-[15px] font-semibold flex items-center justify-center gap-2">
                         {busy && <Loader2 className="w-4 h-4 animate-spin" />} Enregistrer

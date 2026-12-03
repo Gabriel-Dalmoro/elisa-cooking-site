@@ -18,15 +18,10 @@ export interface Row {
     refund: Refund | null; defaultRecipients: string[];
 }
 export interface Settings { businessName: string; legalName: string; signatureName: string; address: string; phone: string; contactEmail: string; iban: string; bic: string; terms: string }
-export type ReheatKind = 'viande' | 'poisson' | 'vegetarien' | 'vegan' | 'autre';
-export interface Guide { intro: string; rules: Record<ReheatKind, string>; outro: string }
-export interface GuideDish { name: string; kind: ReheatKind; fridgeDays: number | null; freezable: boolean | null; text: string; fromNote: boolean }
 export interface Data {
     today: string; testMode: boolean; mailLive: boolean; sendConfigured: boolean; sendFrom: string | null;
-    settings: Settings; guide: Guide | null; missing: string[]; rows: Row[]; others: Refund[];
+    settings: Settings; missing: string[]; rows: Row[]; others: Refund[];
 }
-
-export const KIND_LABEL: Record<ReheatKind, string> = { viande: 'Viande', poisson: 'Poisson', vegetarien: 'Végétarien', vegan: 'Végan', autre: 'Autres plats' };
 
 export const euros = (n: number) => `${n.toFixed(2).replace('.', ',')} €`;
 export const dayLabel = (iso: string) => {
