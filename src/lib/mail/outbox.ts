@@ -115,7 +115,7 @@ async function sendingAccount(): Promise<{ email: string; token: string }> {
 export interface NewMessage {
     kind: string;
     relatedId?: string;
-    to: string;
+    to: string | string[];   // several addresses: one e-mail to all of them
     toName?: string;
     replyTo?: string;
     subject: string;
@@ -130,7 +130,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Saves the e-mail in the outbox, then tries to send it right away. Returns it, with its status. */
 export async function sendMail(input: NewMessage): Promise<OutboxMessage> {
     const { data, error } = await db().from('outbound_messages').insert({
-        kind: input.kind, related_id: input.relatedId || null, to_email: input.to.trim(), to_name: input.toName || null,
+        kind: input.kind, related_id: input.relatedId || null,
+        to_email: (Array.isArray(input.to) ? input.to : [input.to]).map(e => e.trim()).filter(Boolean).join(', '), to_name: input.toName || null,
         reply_to: input.replyTo || null, subject: input.subject, html: input.html, text_body: input.text || null,
         is_test: isTestEnvironment(), created_by: input.createdBy && UUID.test(input.createdBy) ? input.createdBy : null
     }).select('id').single();
@@ -188,7 +189,11 @@ export async function deliver(id: string): Promise<OutboxMessage> {
         const businessName = await db().from('businesses').select('name').eq('id', BUSINESS_ID).maybeSingle();
         const raw = buildMime({
             from: { email: account.email, name: (businessName.data as { name?: string } | null)?.name || undefined },
-            to: { email: row.to_email, name: row.to_name || undefined },
+            // Several addresses: each one on its own (a name only when there is one address)
+            to: (() => {
+                const list = row.to_email.split(',').map(e => e.trim()).filter(Boolean);
+                return list.length === 1 ? { email: list[0], name: row.to_name || undefined } : list.map(email => ({ email }));
+            })(),
             replyTo: row.reply_to || undefined,
             subject: row.subject, html: row.html, text: row.text_body || undefined, attachments
         });

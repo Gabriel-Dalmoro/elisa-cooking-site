@@ -1,4 +1,21 @@
-# Remboursements courses (v1.7.0)
+# Remboursements courses (v1.9.0)
+
+**After Elisa's feedback (v1.8.0, migration 016):**
+- **Several receipts** per session (two shops, the market…): each its photo, shop and amount; the PDF
+  lists them with their total and has one page per receipt.
+- **Several addresses** (the couple…), remembered for the client's next refund.
+- **The reheating guide** goes with it, written the way Elisa writes hers (see her November guides):
+  per week, « Le Conseil de la Cheffe » (a greeting and a few tips); per dish, a card — DLC, freezing
+  (« jusqu'à 2 mois » or why not), one or more ways to reheat it (« Four (Recommandé) : … »).
+  Cuisine → **Guide de réchauffage**: the week's menu, each dish « Prêt » (its card, written once and
+  reused every time the dish comes back) or « Modèle à vérifier » (a new dish, started from the
+  template of its kind). Each client receives the guide of **their** dishes. `src/lib/refunds/reheat.ts`.
+- **« Documents »** step: both PDFs (Voir / Télécharger), check the guide dish by dish, the addresses,
+  and — until sending from the app is on — « Écrire l'e-mail dans Gmail » (addresses, subject and words
+  filled in; attach the 2 PDFs) or, on a phone, « Partager les 2 PDF ». With e-mail on, one e-mail
+  to all the addresses with both PDFs.
+
+
 
 **Live now (Elisa only):** her details and bank account are built in (`src/lib/refunds/defaults.ts`,
 as on her own document); she downloads the PDF (one page + the receipt), sends it herself and taps

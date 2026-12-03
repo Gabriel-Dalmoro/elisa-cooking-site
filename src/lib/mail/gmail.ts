@@ -71,7 +71,7 @@ export async function revoke(refreshToken: string): Promise<void> {
 
 export interface MimeInput {
     from: { email: string; name?: string };
-    to: { email: string; name?: string };
+    to: { email: string; name?: string } | { email: string; name?: string }[];
     replyTo?: string;
     subject: string;
     html: string;
@@ -91,7 +91,7 @@ export function buildMime(m: MimeInput): Buffer {
     const text = m.text || m.html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<[^>]+>/g, '').trim();
     const lines = [
         `From: ${address(m.from)}`,
-        `To: ${address(m.to)}`,
+        `To: ${(Array.isArray(m.to) ? m.to : [m.to]).map(address).join(', ')}`,
         ...(m.replyTo ? [`Reply-To: ${oneLine(m.replyTo)}`] : []),
         `Subject: ${encWord(oneLine(m.subject))}`,
         'MIME-Version: 1.0',

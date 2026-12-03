@@ -1,6 +1,7 @@
 import { getSupabaseAdmin } from '../supabase/admin';
 import { isTestEnvironment } from '../testMode';
 import { sendEmail } from '../email';
+import { brandTextEmail } from '../brand/email';
 
 /**
  * Feedback from the team while the app is being built: saved in the database, then sent to the
@@ -58,7 +59,7 @@ export async function saveFeedback(input: FeedbackInput): Promise<{ saved: boole
         const mail = await sendEmail({
             to,
             subject: `Retour de ${input.authorName} sur l’app`,
-            html: `<p><strong>${esc(input.authorName)}</strong> (${esc(input.authorRole)}) sur <code>${esc(input.page)}</code> :</p><p style="white-space:pre-wrap">${esc(input.message)}</p><p style="color:#78716c;font-size:12px">${esc(input.userAgent)}</p>`
+            html: brandTextEmail(input.message, { kind: 'Retour sur l’app', title: input.authorName, subtitle: `${input.authorRole} · page ${input.page}`, footer: esc(input.userAgent) })
         });
         notified = notified || mail.sent;
     }
