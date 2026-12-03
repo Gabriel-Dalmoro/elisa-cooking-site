@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Check, Navigation, Pencil, Star } from 'lucide-react';
-import { navFor, pinnablePages, type NavItem } from '@/lib/adminNav';
+import { ArrowRight, Check, ChevronDown, Navigation, Pencil, Star } from 'lucide-react';
+import { isTucked, navFor, pinnablePages, type NavItem } from '@/lib/adminNav';
+import TodoCard from './TodoCard';
 import { useShortcuts } from './ShortcutsContext';
 import { SoonBadge, usePausedModules } from './FeatureContext';
 import { useToast } from './useToast';
@@ -36,6 +37,7 @@ export default function AdminDashboard({
     const paused = usePausedModules();
     const soon = (item: NavItem) => (paused.includes(item.module) ? <SoonBadge /> : null);
     const [editing, setEditing] = useState(false);
+    const [showMore, setShowMore] = useState(false);
     const { showToast, toastElement } = useToast();
     // Today's date, written in the browser (avoids a server/browser mismatch)
     const [today, setToday] = useState('');
@@ -118,6 +120,9 @@ export default function AdminDashboard({
                     </div>
                 )}
 
+                {/* What needs attention now (at most four things) */}
+                <TodoCard />
+
                 {/* The day: clients, route, dish sheets */}
                 <Link
                     href="/admin/aujourd-hui"
@@ -162,7 +167,8 @@ export default function AdminDashboard({
                     <h2 className="t-label px-1">{editing ? 'Toutes les pages' : 'Autres pages'}</h2>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-5">
                         {groups.map(group => {
-                            const items = editing ? group.items : group.items.filter(i => !shortcuts.includes(i.href));
+                            // Editing shortcuts: every page. Otherwise: the pages not pinned, without the tucked-away ones
+                            const items = editing ? group.items : group.items.filter(i => !shortcuts.includes(i.href) && !isTucked(i, paused));
                             if (items.length === 0) return null;
                             return (
                                 <div key={group.id} className="space-y-2">
@@ -174,6 +180,19 @@ export default function AdminDashboard({
                             );
                         })}
                     </div>
+                    {!editing && (() => {
+                        const tucked = groups.flatMap(g => g.items).filter(i => isTucked(i, paused) && !shortcuts.includes(i.href));
+                        if (!tucked.length) return null;
+                        return (
+                            <div className="pt-2 space-y-2">
+                                <button type="button" onClick={() => setShowMore(v => !v)} aria-expanded={showMore} className="px-1 text-sm font-semibold text-stone-500 hover:text-stone-800 flex items-center gap-1">
+                                    Plus d’outils <span className="text-stone-400 font-normal">({tucked.length})</span>
+                                    <ChevronDown className={`w-4 h-4 transition-transform ${showMore ? 'rotate-180' : ''}`} />
+                                </button>
+                                {showMore && <div className="rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100 overflow-hidden">{tucked.map(row)}</div>}
+                            </div>
+                        );
+                    })()}
                 </section>
             </div>
             {toastElement}

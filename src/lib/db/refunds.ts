@@ -364,3 +364,12 @@ export async function setRefundRecipients(id: string, recipients: string[]): Pro
     if (error) throw new Error(/recipients/.test(error.message) ? 'Lancez la migration 016 dans Supabase.' : explain(error.message));
     return clean;
 }
+
+/** Refunds sent but not paid back after `days` days (to remind the client). */
+export async function listUnpaidRefunds(days: number): Promise<Refund[]> {
+    const before = new Date(Date.now() - days * 86400000).toISOString();
+    const { data, error } = await db().from('grocery_refunds').select('*').eq('status', 'sent').lte('sent_at', before).order('sent_at').limit(10);
+    if (error || !data) return [];
+    const live = !isTestEnvironment();
+    return (data as DbRefund[]).map(toRefund).filter(r => !(live && r.isTest));
+}

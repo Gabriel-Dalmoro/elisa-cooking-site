@@ -24,6 +24,7 @@ export interface NavItem {
     chefDescription?: string;
     roles: StaffRole[];
     module: string; // for per-business modules later
+    rare?: boolean; // used now and then: tucked away under « Plus d'outils » so the menu stays short
 }
 
 export interface NavGroup { id: string; title: string | null; items: NavItem[] }
@@ -74,7 +75,7 @@ export const NAV_GROUPS: NavGroup[] = [
         items: [
             { href: '/admin/facturation', icon: Receipt, label: 'Facturation', description: 'Les séances à facturer, les factures en cours et l’export.', roles: OWNER, module: 'invoicing' },
             { href: '/admin/remboursements', icon: Wallet, label: 'Remboursements', description: 'Les courses avancées : le ticket en photo, la demande et l’e-mail prêts.', roles: OWNER, module: 'invoicing' },
-            { href: '/admin/calculateur', icon: Calculator, label: 'Calculateur de prix', description: 'Le prix d’une prestation et ce qu’elle rapporte.', roles: OWNER, module: 'tools' }
+            { href: '/admin/calculateur', icon: Calculator, label: 'Calculateur de prix', description: 'Le prix d’une prestation et ce qu’elle rapporte.', roles: OWNER, module: 'tools', rare: true }
         ]
     },
     {
@@ -82,16 +83,16 @@ export const NAV_GROUPS: NavGroup[] = [
         title: 'Promotion',
         items: [
             { href: '/admin/menu-visuel?offset=1', icon: ImageIcon, label: 'Visuel du menu', description: 'L’image du menu de la semaine, pour Instagram et WhatsApp.', roles: OWNER, module: 'marketing' },
-            { href: '/admin/carte-cadeau-manuel', icon: Gift, label: 'Cartes cadeaux', description: 'Créer une carte cadeau à la main.', roles: OWNER, module: 'gift_cards' },
-            { href: '/welcome-villa', icon: BookHeart, label: 'Fiches location', description: 'Les fiches d’accueil pour les locations (Airbnb, gîtes).', roles: OWNER, module: 'rental_sheets' }
+            { href: '/admin/carte-cadeau-manuel', icon: Gift, label: 'Cartes cadeaux', description: 'Créer une carte cadeau à la main.', roles: OWNER, module: 'gift_cards', rare: true },
+            { href: '/welcome-villa', icon: BookHeart, label: 'Fiches location', description: 'Les fiches d’accueil pour les locations (Airbnb, gîtes).', roles: OWNER, module: 'rental_sheets', rare: true }
         ]
     },
     {
         id: 'reglages',
         title: 'Réglages',
         items: [
-            { href: '/admin/emails', icon: Mail, label: 'E-mails', description: 'Votre Gmail connecté et les e-mails envoyés par l’app.', roles: OWNER, module: 'mail' },
-            { href: '/admin/equipe', icon: UserPlus, label: 'Équipe', description: 'Les accès de vos chefs et les clients de chacun.', roles: OWNER, module: 'team' }
+            { href: '/admin/emails', icon: Mail, label: 'E-mails', description: 'Votre Gmail connecté et les e-mails envoyés par l’app.', roles: OWNER, module: 'mail', rare: true },
+            { href: '/admin/equipe', icon: UserPlus, label: 'Équipe', description: 'Les accès de vos chefs et les clients de chacun.', roles: OWNER, module: 'team', rare: true }
         ]
     }
 ];
@@ -140,4 +141,9 @@ export function isActive(href: string, pathname: string): boolean {
     if (path === '/admin') return pathname === '/admin';
     if (path === '/admin/semaine' && pathname.startsWith('/admin/cuisine')) return true;
     return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+/** Pages kept out of the way (« Plus d'outils »): used now and then, or not switched on yet here. */
+export function isTucked(item: NavItem, pausedModules: string[] = []): boolean {
+    return Boolean(item.rare) || pausedModules.includes(item.module);
 }

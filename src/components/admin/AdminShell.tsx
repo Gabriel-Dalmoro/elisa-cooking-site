@@ -4,8 +4,8 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { ChevronsLeft, ChevronsRight, LogOut, Menu, X } from 'lucide-react';
-import { bottomTabsFor, isActive, navFor, type StaffRole } from '@/lib/adminNav';
+import { ChevronDown, ChevronsLeft, ChevronsRight, LogOut, Menu, MoreHorizontal, X } from 'lucide-react';
+import { bottomTabsFor, isActive, isTucked, navFor, type NavItem, type StaffRole } from '@/lib/adminNav';
 import { ShortcutsProvider, useShortcuts } from './ShortcutsContext';
 import { SoonBadge, usePausedModules } from './FeatureContext';
 import FeedbackFooter from './FeedbackFooter';
@@ -38,6 +38,7 @@ function Frame({ role, displayName, businessName, children }: ShellProps & { rol
     const router = useRouter();
     const [collapsed, setCollapsed] = useState(false);
     const [drawer, setDrawer] = useState(false);
+    const [showMore, setShowMore] = useState(false);
     const build = getBuildInfo();
 
     useEffect(() => {
@@ -62,31 +63,55 @@ function Frame({ role, displayName, businessName, children }: ShellProps & { rol
         router.refresh();
     };
 
+    // The pages used now and then (and those not switched on yet) wait under « Plus d'outils »
+    const tucked = groups.flatMap(g => g.items).filter(i => isTucked(i, paused));
+    const onTucked = tucked.some(i => isActive(i.href, pathname));
+    const moreOpen = showMore || onTucked;
+
+    const link = (item: NavItem, compact: boolean) => {
+        const active = isActive(item.href, pathname);
+        return (
+            <Link
+                key={item.href}
+                href={item.href}
+                title={compact ? item.label : undefined}
+                className={`flex items-center gap-3 rounded-xl text-sm transition-colors ${compact ? 'justify-center h-10 w-10 mx-auto' : 'h-10 px-3'} ${
+                    active ? 'bg-rose-50 text-[#c94567] font-semibold' : 'text-stone-600 font-medium hover:bg-stone-100 hover:text-stone-900'
+                }`}
+            >
+                <item.icon className={`w-[18px] h-[18px] shrink-0 ${active ? 'text-[#E1567A]' : 'text-stone-400'}`} strokeWidth={1.9} />
+                {!compact && <span className="truncate flex-1">{item.label}</span>}
+                {!compact && paused.includes(item.module) && <SoonBadge />}
+            </Link>
+        );
+    };
+
     const menu = (compact: boolean) => (
         <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-5">
-            {groups.map(group => (
-                <div key={group.id} className="space-y-0.5">
-                    {group.title && !compact && <p className="t-label px-3 pb-1.5 text-[11px]">{group.title}</p>}
-                    {group.title && compact && <div className="mx-3 mb-2 border-t border-stone-200" />}
-                    {group.items.map(item => {
-                        const active = isActive(item.href, pathname);
-                        return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                title={compact ? item.label : undefined}
-                                className={`flex items-center gap-3 rounded-xl text-sm transition-colors ${compact ? 'justify-center h-10 w-10 mx-auto' : 'h-10 px-3'} ${
-                                    active ? 'bg-rose-50 text-[#c94567] font-semibold' : 'text-stone-600 font-medium hover:bg-stone-100 hover:text-stone-900'
-                                }`}
-                            >
-                                <item.icon className={`w-[18px] h-[18px] shrink-0 ${active ? 'text-[#E1567A]' : 'text-stone-400'}`} strokeWidth={1.9} />
-                                {!compact && <span className="truncate flex-1">{item.label}</span>}
-                                {!compact && paused.includes(item.module) && <SoonBadge />}
-                            </Link>
-                        );
-                    })}
+            {groups.map(group => {
+                const items = group.items.filter(i => !isTucked(i, paused));
+                if (!items.length) return null;
+                return (
+                    <div key={group.id} className="space-y-0.5">
+                        {group.title && !compact && <p className="t-label px-3 pb-1.5 text-[11px]">{group.title}</p>}
+                        {group.title && compact && <div className="mx-3 mb-2 border-t border-stone-200" />}
+                        {items.map(item => link(item, compact))}
+                    </div>
+                );
+            })}
+            {tucked.length > 0 && (
+                <div className="space-y-0.5">
+                    {compact ? <div className="mx-3 mb-2 border-t border-stone-200" /> : (
+                        <button type="button" onClick={() => setShowMore(v => !v)} aria-expanded={moreOpen}
+                            className="w-full flex items-center gap-3 h-10 px-3 rounded-xl text-sm font-medium text-stone-500 hover:bg-stone-100 hover:text-stone-900">
+                            <MoreHorizontal className="w-[18px] h-[18px] text-stone-400" strokeWidth={1.9} />
+                            <span className="flex-1 text-left">Plus d’outils</span>
+                            <ChevronDown className={`w-4 h-4 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                    )}
+                    {(compact || moreOpen) && <div className={compact ? 'space-y-0.5' : 'pl-3 space-y-0.5'}>{tucked.map(item => link(item, compact))}</div>}
                 </div>
-            ))}
+            )}
         </nav>
     );
 
