@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { ChevronDown, ChevronsLeft, ChevronsRight, LogOut, Menu, MoreHorizontal, X } from 'lucide-react';
+import { BarChart3, ChevronDown, ChevronsLeft, ChevronsRight, LogOut, Menu, MoreHorizontal, X } from 'lucide-react';
 import { bottomTabsFor, isActive, isTucked, navFor, type NavItem, type StaffRole } from '@/lib/adminNav';
 import { ShortcutsProvider, useShortcuts } from './ShortcutsContext';
 import { SoonBadge, usePausedModules } from './FeatureContext';
@@ -19,7 +19,7 @@ const COLLAPSE_KEY = 'admin-nav-collapsed';
  * remembered in this browser), and on a phone a top bar with the menu and a bottom bar with the
  * 4 most-used pages. The login page has no frame.
  */
-type ShellProps = { role: StaffRole | null; displayName: string | null; businessName: string; children: React.ReactNode };
+type ShellProps = { role: StaffRole | null; displayName: string | null; businessName: string; developer?: boolean; children: React.ReactNode };
 
 export default function AdminShell(props: ShellProps) {
     const pathname = usePathname() || '';
@@ -31,7 +31,7 @@ export default function AdminShell(props: ShellProps) {
     );
 }
 
-function Frame({ role, displayName, businessName, children }: ShellProps & { role: StaffRole }) {
+function Frame({ role, displayName, businessName, developer, children }: ShellProps & { role: StaffRole }) {
     const pathname = usePathname() || '';
     const { shortcuts } = useShortcuts();
     const paused = usePausedModules();
@@ -110,6 +110,20 @@ function Frame({ role, displayName, businessName, children }: ShellProps & { rol
                         </button>
                     )}
                     {(compact || moreOpen) && <div className={compact ? 'space-y-0.5' : 'pl-3 space-y-0.5'}>{tucked.map(item => link(item, compact))}</div>}
+                </div>
+            )}
+            {/* Gabriel's own page: only shown to the developer login (DEVELOPER_EMAILS), nobody else */}
+            {developer && (
+                <div className="space-y-0.5">
+                    {!compact ? <p className="t-label px-3 pb-1.5 text-[11px] text-violet-600">Développeur</p> : <div className="mx-3 mb-2 border-t border-violet-200" />}
+                    <Link href="/admin/usage" title={compact ? 'Usage de l’admin' : undefined}
+                        className={`flex items-center gap-3 rounded-xl text-sm transition-colors ${compact ? 'justify-center h-10 w-10 mx-auto' : 'h-10 px-3'} ${
+                            isActive('/admin/usage', pathname) ? 'bg-violet-50 text-violet-700 font-semibold' : 'text-stone-600 font-medium hover:bg-stone-100'
+                        }`}>
+                        <BarChart3 className="w-[18px] h-[18px] shrink-0 text-violet-500" strokeWidth={1.9} />
+                        {!compact && <span className="truncate flex-1">Usage de l’admin</span>}
+                        {!compact && <span className="rounded-full bg-violet-100 text-violet-700 px-1.5 py-px text-[10px] font-bold uppercase">Dev</span>}
+                    </Link>
                 </div>
             )}
         </nav>

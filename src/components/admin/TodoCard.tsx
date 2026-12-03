@@ -17,6 +17,7 @@ const ICONS: Record<Icon, { el: React.ElementType; tint: string }> = {
 };
 const SHOWN = 4;
 const KEY = 'todo-later';
+const OPEN_KEY = 'todo-open'; // folded or not, remembered on this device
 const todayKey = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
 
 /**
@@ -28,9 +29,13 @@ export default function TodoCard() {
     const [items, setItems] = useState<Item[] | null>(null);
     const [later, setLater] = useState<Record<string, string>>({});
     const [all, setAll] = useState(false);
+    const [open, setOpen] = useState(true);
 
     useEffect(() => {
-        try { setLater(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* private mode */ }
+        try {
+            setLater(JSON.parse(localStorage.getItem(KEY) || '{}'));
+            setOpen(localStorage.getItem(OPEN_KEY) !== '0');
+        } catch { /* private mode */ }
         fetch('/api/admin/todo', { cache: 'no-store' }).then(r => r.json()).then(d => setItems(d.items || [])).catch(() => setItems([]));
     }, []);
 
@@ -40,16 +45,34 @@ export default function TodoCard() {
         try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* private mode */ }
     };
 
+    const toggle = () => setOpen(o => {
+        try { localStorage.setItem(OPEN_KEY, o ? '0' : '1'); } catch { /* private mode */ }
+        return !o;
+    });
+
     const visible = (items || []).filter(i => later[i.id] !== todayKey());
     const shown = all ? visible : visible.slice(0, SHOWN);
 
     return (
         <section className="space-y-3">
-            <h2 className="t-label px-1 flex items-center gap-2">
-                À faire
+            {/* The title folds and unfolds the list */}
+            <button type="button" onClick={toggle} aria-expanded={open} className="w-full px-1 flex items-center gap-2 group">
+                <span className="t-label">À faire</span>
                 {visible.length > 0 && <span className="rounded-full bg-[#E1567A] text-white text-[11px] font-bold px-1.5 min-w-5 h-5 inline-flex items-center justify-center">{visible.length}</span>}
-            </h2>
-            {items === null ? (
+                <span className="ml-auto flex items-center gap-1 text-xs font-semibold text-stone-400 group-hover:text-stone-700">
+                    {open ? 'Replier' : 'Afficher'} <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+                </span>
+            </button>
+            {!open ? (
+                // Folded: one quiet line, with the most urgent thing so nothing important is hidden
+                items && visible.length > 0 ? (
+                    <button type="button" onClick={toggle} className="w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 flex items-center gap-3 text-left hover:border-stone-300">
+                        <span className="w-2 h-2 rounded-full bg-[#E1567A] shrink-0" />
+                        <span className="flex-1 min-w-0 text-sm text-stone-700 truncate"><strong className="text-stone-900">{visible[0].title}</strong>{visible.length > 1 ? ` · et ${visible.length - 1} autre${visible.length > 2 ? 's' : ''}` : ''}</span>
+                        <ChevronDown className="w-4 h-4 text-stone-400 shrink-0" />
+                    </button>
+                ) : null
+            ) : items === null ? (
                 <div className="rounded-3xl border border-stone-200 bg-white p-5 space-y-3">
                     {[0, 1].map(i => <div key={i} className="h-12 rounded-2xl bg-stone-100 animate-pulse" />)}
                 </div>

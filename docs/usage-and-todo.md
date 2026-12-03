@@ -1,7 +1,7 @@
-# « À faire » on the home page, a shorter menu, and usage tracking (v1.10.0)
+# « À faire » on the home page, a shorter menu, and usage tracking (v1.10.1)
 
 ## « À faire » (src/lib/todo.ts)
-At most four things on the home page, the most urgent first (« N autres » shows the rest, « Plus
+Under the « Aujourd'hui » card, foldable (« Replier » / « Afficher », remembered on the device; folded, one line still shows the most urgent thing). At most four things, the most urgent first (« N autres » shows the rest, « Plus
 tard » hides one until tomorrow). Worked out each time the home page opens; each disappears once done.
 
 | What | When | Urgency |
@@ -24,7 +24,8 @@ in the left menu and on the home page. Still reachable, never in the way.
 ## Usage tracking (migration 017)
 Live site only, never on previews, never for the e-mails in `ANALYTICS_EXCLUDE_EMAILS`. Records each
 admin page opened (which page, when, phone or computer, how long it stayed on screen) — nothing typed.
-See it at `/usage?key=<USAGE_VIEW_KEY>` (7 / 30 / 90 days): per person, pages from most to least
-used, by day, by hour, and the pages never opened.
+See it in the admin, **developer login only**: « Développeur → Usage de l'admin » (`/admin/usage`, 7 / 30 / 90
+days): per person, pages from most to least used, by day, by hour, and the pages never opened. For any
+other login the page doesn't exist (404) and isn't in the menu. The developer is never tracked.
 
-Vercel (Production): `USAGE_VIEW_KEY` (any long random text), `ANALYTICS_EXCLUDE_EMAILS` (your login e-mail).
+Vercel (Production): `DEVELOPER_EMAILS` = the e-mail of your admin login (several: comma-separated).

@@ -6,12 +6,19 @@ import type { CurrentStaff } from './auth';
 /**
  * Page usage of the team (migration 017): which admin pages Elisa and the chefs open, when and for
  * how long, to see what's really useful. Live site only; never previews, never the accounts listed
- * in ANALYTICS_EXCLUDE_EMAILS (Gabriel's).
+ * in DEVELOPER_EMAILS / ANALYTICS_EXCLUDE_EMAILS (Gabriel's).
  */
+const emails = (v: string | undefined) => (v || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
+
+/** The developer (Gabriel): DEVELOPER_EMAILS in Vercel. Sees the usage page, is never tracked. */
+export function isDeveloper(staff: CurrentStaff | null): boolean {
+    if (!staff?.email) return false;
+    return emails(process.env.DEVELOPER_EMAILS || process.env.ANALYTICS_EXCLUDE_EMAILS).includes(staff.email.toLowerCase());
+}
+
 export function shouldTrack(staff: CurrentStaff | null): boolean {
-    if (!staff || staff.isPreview || isTestEnvironment()) return false;
-    const excluded = (process.env.ANALYTICS_EXCLUDE_EMAILS || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
-    return !excluded.includes((staff.email || '').toLowerCase());
+    if (!staff || staff.isPreview || isTestEnvironment() || isDeveloper(staff)) return false;
+    return !emails(process.env.ANALYTICS_EXCLUDE_EMAILS).includes((staff.email || '').toLowerCase());
 }
 
 /** « /admin/cuisine/3f2a… » → « /admin/cuisine/[id] » (one page, whatever the client). */

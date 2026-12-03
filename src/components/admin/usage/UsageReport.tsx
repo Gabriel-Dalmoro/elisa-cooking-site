@@ -1,14 +1,9 @@
-import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
 import { NAV_GROUPS } from '@/lib/adminNav';
 import { listViews, pageLabel, type View } from '@/lib/usage';
 
-export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'Usage de l’admin', robots: { index: false, follow: false } };
-
 /**
- * Gabriel's view of how the team uses the admin: /usage?key=USAGE_VIEW_KEY (&days=7|30|90).
- * Which pages are opened, by whom, how often, when, for how long — and which are never opened.
+ * How the team uses the admin (developer only, /admin/usage): which pages are opened, by whom, how
+ * often, when, for how long — and which are never opened.
  */
 const fmtMin = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`);
 const dayKey = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
@@ -20,11 +15,7 @@ const ago = (iso: string) => {
 };
 const COLORS = ['#E1567A', '#0EA5E9', '#F59E0B', '#10B981', '#8B5CF6'];
 
-export default async function UsagePage({ searchParams }: { searchParams: Promise<{ key?: string; days?: string }> }) {
-    const { key, days: d } = await searchParams;
-    const secret = process.env.USAGE_VIEW_KEY;
-    if (!secret || key !== secret) notFound();
-    const days = [7, 30, 90].includes(Number(d)) ? Number(d) : 30;
+export default async function UsageReport({ days }: { days: number }) {
 
     let views: View[] = [];
     let problem: string | null = null;
@@ -73,20 +64,16 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
 
     const card = 'rounded-3xl border border-stone-200 bg-white p-5 sm:p-6';
     return (
-        <main className="min-h-screen bg-[#FAFAF9] text-stone-800 font-sans py-10 px-4">
+        <div className="text-stone-800 font-sans pb-10 px-4">
             <div className="max-w-5xl mx-auto space-y-6">
-                <header className="flex flex-wrap items-end justify-between gap-3 border-b border-stone-200 pb-5">
-                    <div>
-                        <p className="t-label text-[#E1567A]">Elisa Batch Cooking · privé</p>
-                        <h1 className="t-page-title">Usage de l’admin</h1>
-                        <p className="text-sm text-stone-500">{views.length} pages ouvertes en {days} jours · site en ligne seulement</p>
-                    </div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-sm text-stone-500">{views.length} pages ouvertes en {days} jours · site en ligne seulement · sans vos visites</p>
                     <nav className="flex gap-1 p-1 rounded-full bg-stone-100">
                         {[7, 30, 90].map(n => (
-                            <a key={n} href={`/usage?key=${encodeURIComponent(key!)}&days=${n}`} className={`h-8 px-4 rounded-full text-xs font-semibold flex items-center ${n === days ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'}`}>{n} jours</a>
+                            <a key={n} href={`/admin/usage?days=${n}`} className={`h-8 px-4 rounded-full text-xs font-semibold flex items-center ${n === days ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'}`}>{n} jours</a>
                         ))}
                     </nav>
-                </header>
+                </div>
 
                 {problem && <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-3 text-sm">{problem}</div>}
                 {!problem && views.length === 0 && <div className={card}><p className="text-stone-600">Rien encore. Les visites d’Elisa et des chefs apparaîtront ici dès qu’ils utiliseront le site en ligne.</p></div>}
@@ -153,6 +140,6 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                     </>
                 )}
             </div>
-        </main>
+        </div>
     );
 }

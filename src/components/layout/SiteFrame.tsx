@@ -17,7 +17,7 @@ export function SiteFrame({ promo, navbar, footer, hasPromo, children }: {
 }) {
     const pathname = usePathname() || '';
     // The admin and the client's booking page (one focused screen, like Calendly) have their own frame
-    if (pathname.startsWith('/admin') || pathname.startsWith('/reserver') || pathname.startsWith('/usage')) return <>{children}</>;
+    if (pathname.startsWith('/admin') || pathname.startsWith('/reserver')) return <>{children}</>;
     return (
         <>
             {promo}

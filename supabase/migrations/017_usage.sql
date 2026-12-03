@@ -4,7 +4,7 @@
 --
 -- One row per page opened by Elisa or a chef, on the live site only (never on previews, never for
 -- the e-mails listed in ANALYTICS_EXCLUDE_EMAILS): which page, when, on what, for how long.
--- Nothing typed on the page is recorded. Seen at /usage?key=… (USAGE_VIEW_KEY).
+-- Nothing typed on the page is recorded. Seen in the admin by the developer login only (/admin/usage, DEVELOPER_EMAILS).
 -- =========================================================
 
 begin;

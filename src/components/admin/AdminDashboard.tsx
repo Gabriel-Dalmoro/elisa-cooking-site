@@ -120,9 +120,6 @@ export default function AdminDashboard({
                     </div>
                 )}
 
-                {/* What needs attention now (at most four things) */}
-                <TodoCard />
-
                 {/* The day: clients, route, dish sheets */}
                 <Link
                     href="/admin/aujourd-hui"
@@ -144,6 +141,9 @@ export default function AdminDashboard({
                         Ouvrir <ArrowRight className="w-4 h-4 text-[#E1567A]" />
                     </span>
                 </Link>
+
+                {/* What needs attention now (at most four things, can be folded) */}
+                <TodoCard />
 
                 <section className="space-y-3">
                     <div className="flex items-center justify-between px-1">
