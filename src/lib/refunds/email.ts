@@ -3,11 +3,12 @@ import { euros, frDate } from './pdf';
 
 /** The e-mail that goes with the document, in Elisa's voice. `message` is what she can edit. */
 export function defaultRefundMessage(refund: Refund, s: RefundSettings): string {
-    const first = refund.clientName.trim().split(/\s+/)[0] || '';
+    // « Bonjour Marie, » · for a couple, « Bonjour, »
+    const first = refund.recipients.length > 1 ? '' : refund.clientName.trim().split(/\s+/)[0] || '';
     return [
-        `Bonjour ${first},`,
+        first ? `Bonjour ${first},` : 'Bonjour,',
         '',
-        `Voici la demande de remboursement des courses pour la séance du ${frDate(refund.sessionDate)} : ${euros(refund.total)}. Le détail et le ticket de caisse sont dans le document joint.`,
+        `Voici la demande de remboursement des courses pour la séance du ${frDate(refund.sessionDate)} : ${euros(refund.total)}. Le détail et ${refund.receipts.length > 1 ? 'les tickets de caisse sont' : 'le ticket de caisse est'} dans le document joint, avec le guide pour conserver et réchauffer vos plats.`,
         '',
         `Merci de faire le virement sous 48 heures${s.iban ? ` sur ce compte : ${s.iban}` : ''}.`,
         '',

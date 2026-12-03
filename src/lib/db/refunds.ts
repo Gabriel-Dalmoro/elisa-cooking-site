@@ -27,6 +27,8 @@ export interface Refund {
     reference: string;
     hasReceipt: boolean;
     receiptPath: string | null;
+    receipts: Receipt[];      // one or more (migration 016); before it, the one photo of the refund
+    recipients: string[];     // everyone it goes to (husband and wife…)
     status: RefundStatus;
     sentAt: string | null;
     paidAt: string | null;
@@ -34,6 +36,8 @@ export interface Refund {
     isTest: boolean;
     createdAt: string;
 }
+
+export interface Receipt { id: string; shop: string; amount: number; hasPhoto: boolean; path: string | null }
 
 export interface RefundSettings {
     businessName: string;
@@ -61,6 +65,7 @@ export interface RefundRow {
     clientEmail: string;
     assignedTo: string | null;
     refund: Refund | null;
+    defaultRecipients: string[]; // last addresses used for this client, else their e-mail
 }
 
 interface DbRefund {
@@ -68,7 +73,9 @@ interface DbRefund {
     session_date: string; shop: string | null; groceries_amount: string | number; pastry_amount: string | number | null;
     travel_amount: string | number | null; total: string | number; reference: string; receipt_path: string | null;
     status: RefundStatus; sent_at: string | null; paid_at: string | null; pdf_downloaded_at?: string | null; is_test: boolean; created_at: string;
+    recipients?: string[] | null;
 }
+interface DbReceipt { id: string; refund_id: string; position: number; shop: string | null; amount: string | number; receipt_path: string | null }
 
 const num = (v: string | number | null) => (v === null || v === undefined ? null : Number(v));
 const BUCKET = 'receipts';
@@ -80,6 +87,9 @@ function toRefund(r: DbRefund): Refund {
         sessionDate: r.session_date, shop: r.shop || '', groceriesAmount: Number(r.groceries_amount),
         pastryAmount: num(r.pastry_amount), travelAmount: num(r.travel_amount), total: Number(r.total),
         reference: r.reference, hasReceipt: Boolean(r.receipt_path), receiptPath: r.receipt_path,
+        // Until the receipts are loaded: the refund's own photo (refunds made before migration 016)
+        receipts: [{ id: `legacy-${r.id}`, shop: r.shop || '', amount: Number(r.groceries_amount), hasPhoto: Boolean(r.receipt_path), path: r.receipt_path }],
+        recipients: r.recipients?.length ? r.recipients : r.client_email ? [r.client_email] : [],
         status: r.status, sentAt: r.sent_at, paidAt: r.paid_at, pdfDownloadedAt: r.pdf_downloaded_at ?? null, isTest: r.is_test, createdAt: r.created_at
     };
 }
@@ -139,6 +149,23 @@ export function missingSettings(s: RefundSettings): string[] {
 
 // ---------------------------------------------------------------- refunds
 
+/** Puts each refund's receipts on it (keeps the one-photo version when migration 016 isn't run). */
+async function withReceipts(refunds: Refund[]): Promise<Refund[]> {
+    if (!refunds.length) return refunds;
+    const { data, error } = await db().from('grocery_receipts').select('*').in('refund_id', refunds.map(r => r.id)).order('position');
+    if (error || !data) return refunds;
+    const byRefund = new Map<string, Receipt[]>();
+    for (const g of data as DbReceipt[]) {
+        const list = byRefund.get(g.refund_id) || [];
+        list.push({ id: g.id, shop: g.shop || '', amount: Number(g.amount), hasPhoto: Boolean(g.receipt_path), path: g.receipt_path });
+        byRefund.set(g.refund_id, list);
+    }
+    return refunds.map(r => {
+        const receipts = byRefund.get(r.id);
+        return receipts ? { ...r, receipts, hasReceipt: receipts.some(x => x.hasPhoto) } : r;
+    });
+}
+
 /** Sessions of the last `days` days up to today, newest first, each with its refund. */
 export async function listRefundRows(todayIso: string, days = 45): Promise<{ rows: RefundRow[]; others: Refund[] }> {
     const from = new Date(Date.parse(`${todayIso}T12:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
@@ -149,9 +176,12 @@ export async function listRefundRows(todayIso: string, days = 45): Promise<{ row
     ]);
     if (refundsRes.error) throw new Error(explain(refundsRes.error.message));
     const live = !isTestEnvironment();
-    const refunds = (refundsRes.data as DbRefund[]).map(toRefund).filter(r => !(live && r.isTest));
+    const refunds = await withReceipts((refundsRes.data as DbRefund[]).map(toRefund).filter(r => !(live && r.isTest)));
     const bySession = new Map(refunds.filter(r => r.sessionId).map(r => [r.sessionId!, r]));
     const clientById = new Map(clients.map(c => [c.id, c]));
+    // Newest first: the first refund seen for a client gives the addresses to suggest
+    const lastRecipients = new Map<string, string[]>();
+    for (const r of refunds) if (r.clientId && r.recipients.length && !lastRecipients.has(r.clientId)) lastRecipients.set(r.clientId, r.recipients);
 
     const rows: RefundRow[] = sessions
         .filter(s => s.clientId) // calendar events matching no client: nothing to ask back
@@ -160,7 +190,8 @@ export async function listRefundRows(todayIso: string, days = 45): Promise<{ row
             return {
                 sessionId: s.id, sessionDate: s.dateIso, timeSlot: s.timeSlot, clientId: s.clientId,
                 clientName: c?.name || s.clientName, clientEmail: c?.email || '', assignedTo: s.assignedTo ?? null,
-                refund: bySession.get(s.id) || null
+                refund: bySession.get(s.id) || null,
+                defaultRecipients: lastRecipients.get(s.clientId) || (c?.email ? [c.email] : [])
             };
         })
         .reverse();
@@ -173,7 +204,18 @@ export async function listRefundRows(todayIso: string, days = 45): Promise<{ row
 export async function getRefund(id: string): Promise<Refund | null> {
     const { data, error } = await db().from('grocery_refunds').select('*').eq('id', id).maybeSingle();
     if (error) throw new Error(explain(error.message));
-    return data ? toRefund(data as DbRefund) : null;
+    return data ? (await withReceipts([toRefund(data as DbRefund)]))[0] : null;
+}
+
+/** Who to send to by default: the addresses used last time for this client, else their e-mail. */
+export async function defaultRecipients(clientId: string, clientEmail: string): Promise<string[]> {
+    if (clientId) {
+        const { data } = await db().from('grocery_refunds').select('recipients').eq('client_id', clientId)
+            .order('session_date', { ascending: false }).limit(1);
+        const last = (data as { recipients?: string[] }[] | null)?.[0]?.recipients;
+        if (last?.length) return last;
+    }
+    return clientEmail ? [clientEmail] : [];
 }
 
 /** « COURSES-SIMPSON-0112 »: what the client writes on the transfer, so Elisa recognises it. */
@@ -183,31 +225,42 @@ export function refundReference(clientName: string, dateIso: string): string {
     return `COURSES-${word}-${dateIso.slice(8, 10)}${dateIso.slice(5, 7)}`;
 }
 
+export interface ReceiptInput {
+    id?: string;          // an existing receipt (kept, its photo too unless a new one comes)
+    shop: string;
+    amount: number;
+    photo?: Buffer;       // a new photo (JPEG)
+}
+
 export interface RefundInput {
     sessionId: string;
     clientId: string;
     clientName: string;
-    clientEmail: string;
+    recipients: string[];
     sessionDate: string;
-    shop: string;
-    groceriesAmount: number;
+    receipts: ReceiptInput[];
     pastryAmount: number | null;
     travelAmount: number | null;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Creates or updates the refund of a session. A refund already sent keeps its status. */
+/** Creates or updates the refund of a session, with its receipts. A refund already sent keeps its status. */
 export async function saveRefund(input: RefundInput): Promise<Refund> {
-    const total = round2(input.groceriesAmount + (input.pastryAmount || 0) + (input.travelAmount || 0));
+    if (!input.receipts.length) throw new Error('Ajoutez au moins un ticket.');
+    const groceries = round2(input.receipts.reduce((sum, r) => sum + r.amount, 0));
+    const shops = [...new Set(input.receipts.map(r => r.shop.trim()).filter(Boolean))].join(', ');
+    const total = round2(groceries + (input.pastryAmount || 0) + (input.travelAmount || 0));
     const row = {
         session_id: input.sessionId,
         client_id: input.clientId || null,
         client_name: input.clientName,
-        client_email: input.clientEmail || null,
+        client_email: input.recipients[0] || null,
+        recipients: input.recipients,
         session_date: input.sessionDate,
-        shop: input.shop || null,
-        groceries_amount: round2(input.groceriesAmount),
+        shop: shops || null,
+        groceries_amount: groceries,
         pastry_amount: input.pastryAmount === null ? null : round2(input.pastryAmount),
         travel_amount: input.travelAmount === null ? null : round2(input.travelAmount),
         total,
@@ -215,26 +268,59 @@ export async function saveRefund(input: RefundInput): Promise<Refund> {
         is_test: isTestEnvironment(),
         updated_at: new Date().toISOString()
     };
-    const { data, error } = await db().from('grocery_refunds')
-        .upsert(row, { onConflict: 'session_id' }).select('*').single();
-    if (error) throw new Error(explain(error.message));
-    return toRefund(data as DbRefund);
+    const { data, error } = await db().from('grocery_refunds').upsert(row, { onConflict: 'session_id' }).select('*').single();
+    if (error) throw new Error(/recipients/.test(error.message) ? 'Lancez la migration 016 dans Supabase.' : explain(error.message));
+    const refund = toRefund(data as DbRefund);
+
+    // The receipts: removed ones go (with their photo), the others are saved in order
+    const before = (await withReceipts([refund]))[0].receipts.filter(r => UUID.test(r.id));
+    const keep = new Set(input.receipts.map(r => r.id).filter(Boolean));
+    const gone = before.filter(r => !keep.has(r.id));
+    if (gone.length) {
+        await db().from('grocery_receipts').delete().in('id', gone.map(r => r.id));
+        const paths = gone.map(r => r.path).filter((p): p is string => Boolean(p));
+        if (paths.length) await db().storage.from(BUCKET).remove(paths);
+    }
+    let firstPhoto: string | null = null;
+    for (const [position, r] of input.receipts.entries()) {
+        const existing = r.id ? before.find(b => b.id === r.id) : undefined;
+        const rec = { refund_id: refund.id, position, shop: r.shop.trim() || null, amount: round2(r.amount) };
+        const saved = existing
+            ? await db().from('grocery_receipts').update(rec).eq('id', existing.id).select('id, receipt_path').single()
+            : await db().from('grocery_receipts').insert(rec).select('id, receipt_path').single();
+        if (saved.error) throw new Error(/grocery_receipts/.test(saved.error.message) ? 'Lancez la migration 016 dans Supabase.' : saved.error.message);
+        const { id, receipt_path } = saved.data as { id: string; receipt_path: string | null };
+        let path = receipt_path;
+        if (r.photo) {
+            path = `${BUSINESS_ID}/${refund.id}/${id}.jpg`;
+            const up = await db().storage.from(BUCKET).upload(path, r.photo, { contentType: 'image/jpeg', upsert: true });
+            if (up.error) throw new Error(`Photo du ticket non enregistrée : ${up.error.message}`);
+            await db().from('grocery_receipts').update({ receipt_path: path }).eq('id', id);
+        }
+        firstPhoto = firstPhoto || path;
+    }
+    // The refund's own photo field follows the first receipt (older screens read it)
+    await db().from('grocery_refunds').update({ receipt_path: firstPhoto }).eq('id', refund.id);
+    return (await getRefund(refund.id))!;
 }
 
-/** Stores the receipt photo (JPEG) and links it to the refund. */
-export async function saveReceipt(refundId: string, jpeg: Buffer): Promise<void> {
-    const path = `${BUSINESS_ID}/${refundId}.jpg`;
-    const { error } = await db().storage.from(BUCKET).upload(path, jpeg, { contentType: 'image/jpeg', upsert: true });
-    if (error) throw new Error(`Photo du ticket non enregistrée : ${error.message}. Migration 014 lancée ?`);
-    const { error: e2 } = await db().from('grocery_refunds').update({ receipt_path: path }).eq('id', refundId);
-    if (e2) throw new Error(explain(e2.message));
+/** The photos of all its receipts, in order (for the PDF). */
+export async function getReceiptPhotos(refund: Refund): Promise<{ shop: string; amount: number; jpeg: Buffer }[]> {
+    const out = [];
+    for (const r of refund.receipts) {
+        if (!r.path) continue;
+        const { data, error } = await db().storage.from(BUCKET).download(r.path);
+        if (!error && data) out.push({ shop: r.shop, amount: r.amount, jpeg: Buffer.from(await data.arrayBuffer()) });
+    }
+    return out;
 }
 
-export async function getReceipt(refund: Refund): Promise<Buffer | null> {
-    if (!refund.receiptPath) return null;
-    const { data, error } = await db().storage.from(BUCKET).download(refund.receiptPath);
-    if (error || !data) return null;
-    return Buffer.from(await data.arrayBuffer());
+/** One receipt photo (to show it again while editing). */
+export async function getReceiptPhoto(refund: Refund, receiptId: string): Promise<Buffer | null> {
+    const r = refund.receipts.find(x => x.id === receiptId);
+    if (!r?.path) return null;
+    const { data, error } = await db().storage.from(BUCKET).download(r.path);
+    return error || !data ? null : Buffer.from(await data.arrayBuffer());
 }
 
 export async function setRefundStatus(id: string, status: RefundStatus): Promise<void> {
@@ -248,7 +334,8 @@ export async function setRefundStatus(id: string, status: RefundStatus): Promise
 }
 
 export async function deleteRefund(refund: Refund): Promise<void> {
-    if (refund.receiptPath) await db().storage.from(BUCKET).remove([refund.receiptPath]);
+    const paths = [...new Set([refund.receiptPath, ...refund.receipts.map(r => r.path)].filter((p): p is string => Boolean(p)))];
+    if (paths.length) await db().storage.from(BUCKET).remove(paths);
     const { error } = await db().from('grocery_refunds').delete().eq('id', refund.id);
     if (error) throw new Error(explain(error.message));
 }
@@ -268,4 +355,12 @@ export async function refundsForSessions(sessionIds: string[]): Promise<Record<s
     return Object.fromEntries((data as DbRefund[]).map(toRefund).filter(r => r.sessionId && !(live && r.isTest)).map(r => [r.sessionId!, {
         id: r.id, total: r.total, hasReceipt: r.hasReceipt, status: r.status, pdfDownloadedAt: r.pdfDownloadedAt
     }]));
+}
+
+/** Who the refund goes to (husband and wife…). Remembered as the suggestion for this client. */
+export async function setRefundRecipients(id: string, recipients: string[]): Promise<string[]> {
+    const clean = [...new Set(recipients.map(e => e.trim().toLowerCase()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))].slice(0, 6);
+    const { error } = await db().from('grocery_refunds').update({ recipients: clean, client_email: clean[0] || null, updated_at: new Date().toISOString() }).eq('id', id);
+    if (error) throw new Error(/recipients/.test(error.message) ? 'Lancez la migration 016 dans Supabase.' : explain(error.message));
+    return clean;
 }
