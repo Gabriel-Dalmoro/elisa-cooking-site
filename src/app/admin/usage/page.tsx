@@ -10,14 +10,17 @@ export const dynamic = 'force-dynamic';
  * Developer only (Gabriel, DEVELOPER_EMAILS): how Elisa and the chefs use the admin.
  * For anyone else this page doesn't exist (404) and isn't in the menu.
  */
-export default async function UsagePage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
+export default async function UsagePage({ searchParams }: { searchParams: Promise<{ days?: string; who?: string; me?: string }> }) {
     if (!isDeveloper(await getCurrentStaff())) notFound();
-    const d = Number((await searchParams).days);
+    const q = await searchParams;
+    const d = Number(q.days);
     const days = [7, 30, 90].includes(d) ? d : 30;
+    // who: 'team' (everyone but you) or one person; me=1 adds your own visits
+    const who = typeof q.who === 'string' && /^[\w:\- .’']{1,80}$/.test(q.who) ? q.who : 'team';
     return (
         <div className="min-h-screen bg-[#FAFAF9]">
             <AdminPageHeader title="Usage de l’admin" meta="Développeur uniquement · personne d’autre ne voit cette page" />
-            <UsageReport days={days} />
+            <UsageReport days={days} who={who} me={q.me === '1'} />
         </div>
     );
 }
