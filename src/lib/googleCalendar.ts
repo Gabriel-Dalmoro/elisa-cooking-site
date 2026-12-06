@@ -472,3 +472,96 @@ export async function deleteGoogleCalendarEvent(eventId: string): Promise<{ succ
         return { success: false, error: err?.response?.data?.error?.message || err?.message || 'Erreur Google Calendar' };
     }
 }
+
+/**
+ * 4. BUSY TIMES: the owner's own Google Calendar blocks booking slots, so Elisa doesn't type her
+ * appointments twice. A timed event that overlaps a slot (09–12 / 14–17) makes it busy, unless it's
+ * marked « Disponible » in Google; an all-day event only if marked « Occupé » or named like a block
+ * (« Bloc », « Indispo », « Vacances »…). Returns null when Google can't be reached (never blocks booking).
+ */
+export interface BusySlot { date: string; timeSlot: 'Matin' | 'Après-midi' | null; eventId: string }
+
+export async function listCalendarBusy(fromIso: string, toIso: string): Promise<BusySlot[] | null> {
+    if (isTestEnvironment()) return null;
+    try {
+        const calendar = getGoogleCalendarClient();
+        if (!calendar) return null;
+        const res = await calendar.events.list({
+            calendarId: process.env.GOOGLE_CALENDAR_ID || 'primary',
+            timeMin: `${fromIso}T00:00:00${getParisUtcOffset(fromIso)}`,
+            timeMax: `${toIso}T23:59:59${getParisUtcOffset(toIso)}`,
+            singleEvents: true, orderBy: 'startTime', timeZone: 'Europe/Paris', maxResults: 1000
+        });
+        const out: BusySlot[] = [];
+        for (const e of res.data.items || []) {
+            if (!e.id || e.status === 'cancelled') continue;
+            const title = e.summary || '';
+            if (e.start?.date) {
+                if (e.transparency !== 'opaque' && !isInternalBlock(title)) continue;
+                // All-day: end date is exclusive
+                for (let d = e.start.date; d < (e.end?.date || e.start.date); d = new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10)) {
+                    out.push({ date: d, timeSlot: null, eventId: e.id });
+                }
+                if (!e.end?.date || e.end.date === e.start.date) out.push({ date: e.start.date, timeSlot: null, eventId: e.id });
+                continue;
+            }
+            if (e.transparency === 'transparent' || !e.start?.dateTime || !e.end?.dateTime) continue;
+            const start = Date.parse(e.start.dateTime), end = Date.parse(e.end.dateTime);
+            for (let t = start - 86400000; t <= end; t += 86400000) {
+                const date = new Date(t + 7200000).toISOString().slice(0, 10); // a Paris date of the range
+                for (const [slot, from, to] of [['Matin', '09:00', '12:00'], ['Après-midi', '14:00', '17:00']] as const) {
+                    const off = getParisUtcOffset(date);
+                    const s = Date.parse(`${date}T${from}:00${off}`), en = Date.parse(`${date}T${to}:00${off}`);
+                    if (start < en && end > s && !out.some(o => o.eventId === e.id && o.date === date && o.timeSlot === slot)) {
+                        out.push({ date, timeSlot: slot, eventId: e.id });
+                    }
+                }
+            }
+        }
+        return out;
+    } catch (error) {
+        console.error('[GoogleCalendar] busy times:', error instanceof Error ? error.message : error);
+        return null;
+    }
+}
+
+/**
+ * 5. HAND-OVER TO n8n: when Elisa accepts a booking request, an event exactly like the ones Google's
+ * booking page made (« Rencontre Chef à Domicile (Name) », description « Booked by / name / e-mail »)
+ * is added to her calendar. n8n's « Elisa Booking Workflow » then runs as today: Abby invoice, payment
+ * e-mail, 24 h reminder, Sheet. Stops being needed once invoicing moves into the app.
+ */
+export async function createBookingHandoverEvent(input: {
+    clientName: string; clientEmail: string; dateIso: string; timeSlot: 'Matin' | 'Après-midi'; details: string;
+}): Promise<{ success: boolean; eventId?: string; error?: string }> {
+    if (isTestEnvironment()) return { success: false, error: TEST_MODE_MESSAGE };
+    try {
+        const calendar = getGoogleCalendarClient();
+        if (!calendar) return { success: false, error: 'Compte de service Google non configuré' };
+        const [startHour, endHour] = input.timeSlot === 'Matin' ? ['09:00:00', '12:00:00'] : ['14:00:00', '17:00:00'];
+        const requestBody = {
+            summary: `Rencontre Chef à Domicile (${input.clientName})`,
+            description: `Booked by\n${input.clientName}\n${input.clientEmail}\n\n${input.details}`,
+            start: { dateTime: `${input.dateIso}T${startHour}`, timeZone: 'Europe/Paris' },
+            end: { dateTime: `${input.dateIso}T${endHour}`, timeZone: 'Europe/Paris' }
+        };
+        const calendarId = process.env.GOOGLE_CALENDAR_ID || 'primary';
+        // n8n reads the client's e-mail from the guests, like Google's booking page did. A service
+        // account may not be allowed to add guests: then the event goes in without (n8n uses the description).
+        try {
+            const withGuest = await calendar.events.insert({
+                calendarId, sendUpdates: 'none',
+                requestBody: { ...requestBody, attendees: input.clientEmail ? [{ email: input.clientEmail }] : undefined }
+            });
+            return { success: true, eventId: withGuest.data.id || undefined };
+        } catch (guestError: any) {
+            console.warn('[GoogleCalendar] hand-over event without guest:', guestError?.response?.data?.error?.message || guestError?.message);
+        }
+        const response = await calendar.events.insert({ calendarId, requestBody });
+        return { success: true, eventId: response.data.id || undefined };
+    } catch (error: any) {
+        const msg = error?.response?.data?.error?.message || error?.message || 'Erreur Google Calendar';
+        console.error('[GoogleCalendar] hand-over event:', msg);
+        return { success: false, error: msg };
+    }
+}

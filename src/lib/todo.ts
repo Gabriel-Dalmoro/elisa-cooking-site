@@ -7,6 +7,7 @@ import { addDaysIso } from './db/series';
 import { refundsForSessions, listUnpaidRefunds } from './db/refunds';
 import { getParisDateTimeInfo, getWeekStartForDate } from './dateUtils';
 import { weekGuide } from './refunds/guide';
+import { pendingRequests } from './db/booking';
 import type { BookingSession } from './types/cooking-ops';
 
 /**
@@ -22,7 +23,7 @@ import type { BookingSession } from './types/cooking-ops';
  * A chef sees only what concerns their own sessions.
  */
 
-export type TodoIcon = 'receipt' | 'send' | 'choice' | 'menu' | 'flame' | 'euro';
+export type TodoIcon = 'receipt' | 'send' | 'choice' | 'menu' | 'flame' | 'euro' | 'calendar';
 export interface TodoItem {
     id: string;          // stable: « Plus tard » hides it until tomorrow
     urgency: number;     // 0–100
@@ -59,6 +60,8 @@ export interface TodoInput {
     weeks: Record<string, { chosen: string[]; sends: Record<string, string>; open: boolean; label: string }>;
     guideToCheck: { week: string; count: number } | null;
     nextMenu: { week: string; label: string; open: boolean; hasDishes: boolean } | null;
+    /** Booking requests waiting for Elisa's answer (the client was told « sous 24 h »). */
+    requests?: { leadId: string; name: string; date: string; timeSlot: string; heldAt: string }[];
     nowMs?: number;
 }
 
@@ -141,6 +144,19 @@ export function computeTodo(input: TodoInput): TodoItem[] {
         });
     }
     if (input.owner) {
+        // Booking requests: the client was promised an answer within 24 h
+        for (const r of input.requests || []) {
+            const hours = (nowMs - new Date(r.heldAt).getTime()) / 3600_000;
+            items.push({
+                id: `request:${r.leadId}:${r.date}:${r.timeSlot}`,
+                urgency: hours >= 20 ? 99 : 92,
+                icon: 'calendar',
+                title: `Demande de réservation : ${r.name}`,
+                detail: `${dayName(r.date)} ${r.date.split('-').reverse().slice(0, 2).join('/')} · ${r.timeSlot.toLowerCase()} · ${hours >= 20 ? 'à confirmer vite, promis sous 24 h' : 'à accepter ou refuser'}`,
+                href: `/admin/leads?lead=${r.leadId}`,
+                action: 'Répondre'
+            });
+        }
         for (const w of menuClosed) {
             items.push({
                 id: `menu-open:${w}`,
@@ -199,6 +215,7 @@ export async function buildTodo(opts: { owner: boolean; chefId?: string }): Prom
     let unpaid: TodoInput['unpaid'] = [];
     let guideToCheck: TodoInput['guideToCheck'] = null;
     let nextMenu: TodoInput['nextMenu'] = null;
+    let requests: TodoInput['requests'] = [];
     if (opts.owner) {
         const past = sessions.filter(s => s.dateIso <= today);
         [refunds, unpaid] = await Promise.all([refundsForSessions(past.map(s => s.id)), listUnpaidRefunds(3)]);
@@ -211,6 +228,7 @@ export async function buildTodo(opts: { owner: boolean; chefId?: string }): Prom
         const next = getWeekStartForDate(addDaysIso(today, 7));
         const menu = await getMenu(next);
         nextMenu = { week: next, label: menu.weekLabel, open: menu.status === 'open', hasDishes: menu.recipes.length > 0 };
+        requests = await pendingRequests().catch(() => []);
     }
-    return computeTodo({ today, hour: now.hour, owner: opts.owner, sessions, names, refunds, unpaid, weeks, guideToCheck, nextMenu });
+    return computeTodo({ today, hour: now.hour, owner: opts.owner, sessions, names, refunds, unpaid, weeks, guideToCheck, nextMenu, requests });
 }

@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { bookingPausedResponse } from '@/lib/features';
 import { requireOwner } from '@/lib/auth';
-import { assertLeadEditable, confirmHold, getLead, markHoldPaid, releaseHold, saveLeadNotes, setLeadLost } from '@/lib/db/booking';
+import { assertLeadEditable, confirmHold, getLead, markHoldPaid, refuseHold, releaseHold, saveLeadNotes, setLeadLost, slotLabel } from '@/lib/db/booking';
+import { acceptedEmail, RECURRING_LABEL, refusedEmail, sendBookingMail } from '@/lib/booking/emails';
 
 /**
  * PATCH (Elisa only) { action, … }
- *   confirm { holdId, chefId, paid } · paid { holdId, paid } · release { holdId }
+ *   confirm { holdId, chefId, paid } (accept: client e-mailed, n8n takes over the invoice)
+ *   refuse { holdId } (client e-mailed with the link to pick another date) · paid { holdId, paid } · release { holdId }
  *   lost · reopen · notes { notes }
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -24,7 +26,25 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         switch (body.action) {
             case 'confirm':
                 if (!holdId || typeof body.chefId !== 'string') return NextResponse.json({ error: 'Choisissez qui cuisine' }, { status: 400 });
-                return NextResponse.json({ success: true, ...(await confirmHold(holdId, { chefId: body.chefId, paid: body.paid === true })) });
+            {
+                const done = await confirmHold(holdId, { chefId: body.chefId, paid: body.paid === true });
+                const first = done.lead.name.split(/\s+/)[0];
+                await sendBookingMail({
+                    kind: 'booking_accepted', relatedId: done.lead.id, to: done.lead.email,
+                    ...acceptedEmail(first, slotLabel(done.hold.date, done.hold.timeSlot), done.hold.everyWeeks ? RECURRING_LABEL[done.hold.everyWeeks] : null, done.handover.done)
+                });
+                return NextResponse.json({ success: true, clientId: done.clientId, chefName: done.chefName, handover: done.handover });
+            }
+            case 'refuse':
+            {
+                if (!holdId) return NextResponse.json({ error: 'Demande introuvable' }, { status: 400 });
+                const { lead: l, hold } = await refuseHold(holdId);
+                await sendBookingMail({
+                    kind: 'booking_refused', relatedId: l.id, to: l.email,
+                    ...refusedEmail(l.name.split(/\s+/)[0], slotLabel(hold.date, hold.timeSlot), `${req.nextUrl.origin}/reserver/${l.token}`)
+                });
+                break;
+            }
             case 'paid':
                 await markHoldPaid(holdId, body.paid === true);
                 break;

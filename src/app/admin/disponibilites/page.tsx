@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { useToast } from '@/components/admin/useToast';
 import { useStaff } from '@/components/admin/StaffContext';
+import ZoneCard, { UsualZoneCard, type ChefZone } from '@/components/admin/availability/ZoneCard';
 
 type Slot = 'Matin' | 'Après-midi';
 interface Member { userId: string; displayName: string; role: 'owner' | 'chef' }
@@ -18,13 +19,16 @@ const frDate = (iso: string) => new Intl.DateTimeFormat('fr-FR', { weekday: 'lon
 
 /**
  * When each person cooks: their usual week (Matin / Après-midi per day) and their time off.
- * The booking page only offers a slot when at least one person is free then.
+ * The booking page only offers a slot when at least one person is free then. Also each person's
+ * travel zone (shown to Elisa when she picks who cooks) and, for Elisa, the business's usual zone.
  */
 export default function AvailabilityPage() {
     const { isOwner } = useStaff();
     const [team, setTeam] = useState<Member[]>([]);
     const [rows, setRows] = useState<Row[]>([]);
     const [timeOff, setTimeOff] = useState<TimeOff[]>([]);
+    const [zones, setZones] = useState<Record<string, ChefZone> | null>(null);
+    const [usualZoneKm, setUsualZoneKm] = useState<number | null>(null);
     const [selected, setSelected] = useState<string>('');
     const [draft, setDraft] = useState<Set<string>>(new Set());
     const [dirty, setDirty] = useState(false);
@@ -42,6 +46,8 @@ export default function AvailabilityPage() {
             setTeam(team);
             setRows(data.availability || []);
             setTimeOff(data.timeOff || []);
+            setZones(data.zones ?? null);
+            setUsualZoneKm(data.usualZoneKm ?? null);
             setSelected(prev => prev || team.find(m => m.role === 'owner')?.userId || team[0]?.userId || '');
             setError(null);
         } catch (e) {
@@ -156,6 +162,15 @@ export default function AvailabilityPage() {
                                 ))}
                             </div>
                         </section>
+
+                        {zones && (
+                            <ZoneCard name={member.displayName || (member.role === 'owner' ? 'Elisa' : 'ce chef')} zone={zones[member.userId] || null} busy={busy}
+                                onSave={async zone => { const ok = await call('PATCH', { staffId: selected, zone }); if (ok) showToast('Zone enregistrée', 'check'); return ok; }} />
+                        )}
+                        {isOwner && usualZoneKm != null && (
+                            <UsualZoneCard km={usualZoneKm} busy={busy}
+                                onSave={async km => { const ok = await call('PATCH', { usualZoneKm: km }); if (ok) showToast('Zone habituelle enregistrée', 'check'); return ok; }} />
+                        )}
 
                         <section className="bg-white rounded-3xl border border-stone-200 p-5 sm:p-6 space-y-4">
                             <h2 className="t-card-title text-xl flex items-center gap-2"><CalendarOff className="w-5 h-5 text-stone-400" /> Absences</h2>

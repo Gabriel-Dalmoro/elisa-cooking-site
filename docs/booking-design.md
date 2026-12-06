@@ -1,5 +1,26 @@
 # Booking in the app (no more Google Calendar, no more n8n): design
 
+## Update 7 Dec 2026: going live (branch `feat/booking-live`, migration 018)
+
+Decisions (Gabriel and Elisa):
+- **Every booking is a request, never automatic.** The client picks a date; the team confirms within 24 h.
+  The slot is set aside until Elisa answers (no more 24 h expiry); after ~20 h it's top of « À faire ».
+- **All slots are shown** when at least one chef is free; Elisa sorts out distance when she answers.
+- **Usual zone** (business setting, default 7,5 km): only changes the message the client sees.
+- **Chef zone** (starting point + « jusqu'à X km », Disponibilités page): shown to Elisa when she
+  picks who cooks (« Lucas : 2,5 km · plus loin que sa zone »). Never blocks a client.
+- **Elisa's Google Calendar busy times** block her own slots (timed events, and all-day « Bloc »/busy).
+- **Refuser** e-mails the client a link to pick another date.
+- **n8n keeps the invoice:** on « Accepter », the app adds a « Rencontre Chef à Domicile (Name) » event
+  (description « Booked by / name / e-mail ») to Elisa's calendar, exactly like Google's booking page
+  did, so « Elisa Booking Workflow » (Abby invoice, payment e-mail, 24 h reminder, Sheet) and the
+  payment and subscription flows run unchanged. `N8N_BOOKING_BRIDGE=0` turns this off.
+- **The simulator** saves the lead first, shows « Choisir ma date » right away, and sends n8n
+  `booking_url` (for the quote e-mail's button).
+- Booking e-mails go through the connected Gmail (outbox) when set up.
+
+---
+
 Status: **alpha built 30 Nov 2026** on branch `feat/nov30-booking` (steps 1–3 below; n8n untouched).
 
 **On the live site, booking is PAUSED** (`src/lib/features.ts`): the booking page shows « Bientôt

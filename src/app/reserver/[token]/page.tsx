@@ -14,6 +14,7 @@ interface Data {
     readOnly: boolean;
     lead: { firstName: string; frequency: Freq; dishCount: number | null; personCount: number | null; avanceImmediate: boolean | null; status: string };
     hold: Hold | null;
+    zone?: 'inside' | 'outside' | 'unknown';
     frequency: Freq;
     days: Day[];
 }
@@ -28,7 +29,6 @@ const isoOf = (d: Date) => d.toISOString().slice(0, 10);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const dayLabel = (iso: string) => cap(new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(utc(iso)));
 const monthLabel = (ym: string) => cap(new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(utc(`${ym}-15`)));
-const until = (iso: string) => new Intl.DateTimeFormat('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso));
 const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
 
 /** The weeks of a month (Monday first), each day as an ISO date or null outside the month. */
@@ -44,7 +44,7 @@ function monthGrid(ym: string): (string | null)[][] {
 /**
  * The client's private booking page, laid out like a booking calendar: the month on the left with
  * the free days lit, the chosen day on the right (morning or afternoon, avance immédiate, book).
- * On a phone the same pieces are stacked. The slot is then held 24 h.
+ * On a phone the same pieces are stacked. It's a request: the team confirms it within 24 h.
  */
 export default function BookingPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = use(params);
@@ -166,18 +166,16 @@ export default function BookingPage({ params }: { params: Promise<{ token: strin
                     <CalendarCheck className="w-7 h-7" />
                 </span>
                 <h1 className="font-serif font-semibold text-3xl text-stone-900">{confirmed ? 'C’est confirmé !' : `Merci ${data.lead.firstName} !`}</h1>
+                {!confirmed && <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 px-3 py-1 text-xs font-bold uppercase tracking-wider">Demande envoyée</p>}
                 <p className="text-lg text-stone-800">
                     {dayLabel(hold.date)}, <strong>{hold.timeSlot.toLowerCase()}</strong>
                     {hold.everyWeeks ? <span className="block text-base text-stone-500">{FREQ_LABELS[hold.everyWeeks === 1 ? 'weekly' : hold.everyWeeks === 2 ? 'biweekly' : 'monthly'].toLowerCase()}</span> : null}
                 </p>
                 {!confirmed && (
                     <>
-                        <p className="text-stone-600">Ce créneau est réservé pour vous jusqu’à {until(hold.expiresAt)}.</p>
-                        <p className="text-stone-600">
-                            {hold.avanceImmediate
-                                ? 'Elisa vous contacte pour activer l’avance immédiate du crédit d’impôt (vous ne payez que la moitié). Votre créneau est confirmé dès que tout est validé.'
-                                : 'Elisa vous envoie votre facture avec un lien de paiement. Votre créneau est confirmé dès le paiement reçu.'}
-                        </p>
+                        <p className="text-stone-800 font-semibold">L’équipe vous confirme ce créneau sous 24 h, par e-mail.</p>
+                        {data.zone === 'outside' && <p className="text-stone-600">Votre adresse est un peu en dehors de notre zone habituelle : nous regardons ce qui est possible.</p>}
+                        <p className="text-stone-600">Le créneau est mis de côté pour vous en attendant. Rien à payer maintenant.</p>
                         <button type="button" onClick={() => setChanging(true)} className="text-sm font-semibold text-stone-500 underline">Choisir un autre créneau</button>
                     </>
                 )}
@@ -209,6 +207,8 @@ export default function BookingPage({ params }: { params: Promise<{ token: strin
                         <h1 className="font-serif font-semibold text-2xl sm:text-[28px] leading-tight text-stone-900">Bonjour {data.lead.firstName} !</h1>
                         <p className="text-sm text-stone-600 leading-relaxed">Choisissez le jour où nous venons cuisiner chez vous.</p>
                         {formula && <p className="text-sm font-medium text-stone-800">{formula}</p>}
+                        {data.zone === 'inside' && <p className="text-xs text-emerald-700 bg-emerald-50 rounded-lg px-2.5 py-1.5">✓ Vous êtes dans notre zone habituelle.</p>}
+                        {data.zone === 'outside' && <p className="text-xs text-amber-800 bg-amber-50 rounded-lg px-2.5 py-1.5">Votre adresse est un peu en dehors de notre zone habituelle. Envoyez quand même votre demande : l’équipe regarde ce qui est possible.</p>}
                     </div>
                     <div className="space-y-2">
                         <p className="t-label flex items-center gap-1.5"><Repeat className="w-3.5 h-3.5" /> À quelle fréquence ?</p>
@@ -319,9 +319,9 @@ export default function BookingPage({ params }: { params: Promise<{ token: strin
                         <button type="button" disabled={!ready || sending} onClick={submit}
                             className="w-full h-12 rounded-full bg-[#E1567A] text-white text-[15px] font-semibold shadow-lg shadow-rose-900/15 disabled:bg-stone-300 disabled:shadow-none flex items-center justify-center gap-2 transition-colors">
                             {sending ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
-                            {!selDay ? 'Choisissez un jour' : !slot ? 'Matin ou après-midi ?' : avance === null ? 'Avance immédiate ?' : 'Réserver ce créneau'}
+                            {!selDay ? 'Choisissez un jour' : !slot ? 'Matin ou après-midi ?' : avance === null ? 'Avance immédiate ?' : 'Envoyer ma demande'}
                         </button>
-                        <p className="text-[11px] text-stone-400 text-center">Le créneau est gardé 24 h pour vous, rien à payer maintenant.</p>
+                        <p className="text-[11px] text-stone-500 text-center">L’équipe vous confirme sous 24 h. Rien à payer maintenant.</p>
                         {hold && <button type="button" onClick={() => setChanging(false)} className="w-full text-sm text-stone-500 underline">Garder mon créneau actuel</button>}
                     </div>
                 </section>

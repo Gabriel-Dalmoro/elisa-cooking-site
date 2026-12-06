@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, Check, ChevronRight, Clock, Copy, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { CalendarCheck, Check, ChevronRight, Clock, Copy, Mail, MapPin, MessageCircle, Phone, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
@@ -17,19 +17,20 @@ interface Lead {
     priceClient: string; priceBilled: string; avanceImmediate: boolean | null; promo: string; message: string;
     clientId: string | null; notes: string; isTest: boolean; createdAt: string;
 }
-interface Hold { id: string; date: string; timeSlot: Slot; everyWeeks: 1 | 2 | 4 | null; avanceImmediate: boolean; status: 'held' | 'confirmed' | 'released'; expiresAt: string; paidAt: string | null }
-interface Item { lead: Lead; hold: Hold | null; freeChefIds: string[] }
+interface Hold { id: string; date: string; timeSlot: Slot; everyWeeks: 1 | 2 | 4 | null; avanceImmediate: boolean; status: 'held' | 'confirmed' | 'released'; expiresAt: string; paidAt: string | null; createdAt: string }
+interface Distance { km: number | null; maxKm: number | null; tooFar: boolean }
+interface Item { lead: Lead; hold: Hold | null; freeChefIds: string[]; distances?: Record<string, Distance> }
 interface Member { userId: string; displayName: string; role: 'owner' | 'chef' }
 
 const STATUS: Record<Status, { label: string; tone: string }> = {
-    slot_held: { label: 'Créneau réservé', tone: 'bg-rose-50 text-[#c94567] border-rose-200' },
+    slot_held: { label: 'À confirmer', tone: 'bg-rose-50 text-[#c94567] border-rose-200' },
     new: { label: 'Nouveau', tone: 'bg-sky-50 text-sky-800 border-sky-200' },
     confirmed: { label: 'Confirmé', tone: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
     expired: { label: 'Expiré', tone: 'bg-stone-100 text-stone-600 border-stone-200' },
     lost: { label: 'Perdu', tone: 'bg-stone-100 text-stone-500 border-stone-200' }
 };
 const SECTIONS: { title: string; statuses: Status[] }[] = [
-    { title: 'Créneaux à confirmer', statuses: ['slot_held'] },
+    { title: 'Demandes à confirmer (sous 24 h)', statuses: ['slot_held'] },
     { title: 'Nouveaux', statuses: ['new'] },
     { title: 'Confirmés', statuses: ['confirmed'] },
     { title: 'Expirés et perdus', statuses: ['expired', 'lost'] }
@@ -40,12 +41,14 @@ const dayLabel = (iso: string) => {
     return s.charAt(0).toUpperCase() + s.slice(1);
 };
 const received = (iso: string) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso));
-const hoursLeft = (iso: string) => Math.max(0, Math.round((new Date(iso).getTime() - Date.now()) / 3600000));
+/** Hours since the client sent the request (promised an answer within 24 h). */
+const hoursSince = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 3600000));
 const km = (d: number | null) => (d == null ? '' : `${d.toFixed(1).replace('.', ',')} km`);
 
 /**
  * Leads (Elisa only): every price simulation, its booked slot and where it stands.
- * Nouveau → Créneau réservé (24 h) → Confirmé (client + séance(s) planned) · Expiré / Perdu.
+ * Nouveau → À confirmer (a request: Elisa accepts or refuses within 24 h) → Confirmé (client + séance(s)
+ * planned, n8n sends the invoice) · Expiré / Perdu. Never automatic.
  */
 export default function LeadsPage() {
     const [items, setItems] = useState<Item[] | null>(null);
@@ -156,7 +159,7 @@ export default function LeadsPage() {
                                                 <span className="flex items-center gap-1.5 text-sm text-stone-800">
                                                     <CalendarCheck className="w-4 h-4 text-[#E1567A]" />
                                                     {dayLabel(hold.date)}, {hold.timeSlot.toLowerCase()}{hold.everyWeeks ? `, ${EVERY[hold.everyWeeks]}` : ''}
-                                                    {hold.status === 'held' && <span className="t-meta">· expire dans {hoursLeft(hold.expiresAt)} h</span>}
+                                                    {hold.status === 'held' && <span className={`t-meta ${hoursSince(hold.createdAt) >= 20 ? '!text-red-600 font-semibold' : ''}`}>· reçue il y a {hoursSince(hold.createdAt)} h</span>}
                                                 </span>
                                             )}
                                         </span>
@@ -191,9 +194,12 @@ function LeadDetail({ item, readOnly, busy, nameOf, act, confirm, onCopied }: {
     onCopied: (message: string) => void;
 }) {
     const { lead, hold, freeChefIds } = item;
-    const [chef, setChef] = useState(freeChefIds[0] || '');
+    const distances = item.distances || {};
+    // The nearest chef who goes that far first
+    const ranked = [...freeChefIds].sort((a, b) => Number(!!distances[a]?.tooFar) - Number(!!distances[b]?.tooFar) || (distances[a]?.km ?? 999) - (distances[b]?.km ?? 999));
+    const [chef, setChef] = useState(ranked[0] || '');
     const [notes, setNotes] = useState(lead.notes);
-    useEffect(() => { setChef(freeChefIds[0] || ''); }, [freeChefIds]);
+    useEffect(() => { setChef(ranked[0] || ''); }, [freeChefIds]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { setNotes(lead.notes); }, [lead.notes]);
 
     const link = typeof window !== 'undefined' ? `${window.location.origin}/reserver/${lead.token}` : '';
@@ -238,33 +244,46 @@ function LeadDetail({ item, readOnly, busy, nameOf, act, confirm, onCopied }: {
                             <CalendarCheck className="w-4 h-4 text-[#E1567A]" />
                             {dayLabel(held.date)}, {held.timeSlot.toLowerCase()}{held.everyWeeks ? `, ${EVERY[held.everyWeeks]}` : ''}
                         </p>
-                        <p className="t-meta flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> Gardé encore {hoursLeft(held.expiresAt)} h · {held.avanceImmediate ? 'avec avance immédiate' : 'paiement en ligne'}</p>
-                        {!held.avanceImmediate && (
-                            <label className="flex items-center gap-2 text-stone-800">
-                                <input type="checkbox" checked={!!held.paidAt} disabled={busy} onChange={e => act(lead, { action: 'paid', holdId: held.id, paid: e.target.checked }, e.target.checked ? 'Marqué payé' : 'Paiement retiré')} className="w-5 h-5 accent-[#E1567A]" />
-                                Payé
-                            </label>
-                        )}
-                        {freeChefIds.length > 0 ? (
-                            <div className="flex flex-wrap items-end gap-2">
-                                <label className="space-y-1 flex-1 min-w-[10rem]">
-                                    <span className="t-label block">Cuisiné par</span>
-                                    <select value={chef} onChange={e => setChef(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white">
-                                        {freeChefIds.map(id => <option key={id} value={id}>{nameOf(id)}</option>)}
-                                    </select>
-                                </label>
-                                <Button disabled={busy || !chef} onClick={() => act(lead, { action: 'confirm', holdId: held.id, chefId: chef, paid: !!held.paidAt }, 'Réservation confirmée : séance ajoutée au planning')} className="h-10 rounded-full px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
-                                    <Check className="w-4 h-4 mr-1" /> Confirmer
-                                </Button>
+                        <p className="t-meta flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> Demande reçue il y a {hoursSince(held.createdAt)} h · réponse promise sous 24 h{held.avanceImmediate ? ' · avance immédiate' : ''}</p>
+                        {ranked.length > 0 ? (
+                            <div className="space-y-2">
+                                <span className="t-label block">Qui cuisine ?</span>
+                                <div className="space-y-1.5">
+                                    {ranked.map(id => {
+                                        const d = distances[id];
+                                        return (
+                                            <label key={id} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 cursor-pointer ${chef === id ? 'border-[#E1567A] bg-white' : 'border-stone-200 bg-white/60'}`}>
+                                                <input type="radio" name="chef" checked={chef === id} onChange={() => setChef(id)} className="w-4 h-4 accent-[#E1567A]" />
+                                                <span className="flex-1 font-semibold text-stone-900">{nameOf(id)}</span>
+                                                {d?.km != null && <span className={`text-xs ${d.tooFar ? 'text-amber-700 font-semibold' : 'text-stone-500'}`}>{km(d.km)}{d.tooFar ? ` · plus loin que sa zone (${km(d.maxKm)})` : d.maxKm != null ? ' ✓' : ''}</span>}
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                                <div className="flex flex-wrap gap-2 pt-1">
+                                    <Button disabled={busy || !chef} onClick={async () => {
+                                        if (distances[chef]?.tooFar && !(await confirm({ title: `${nameOf(chef)} va plus loin que sa zone`, description: `${km(distances[chef].km)} pour une zone de ${km(distances[chef].maxKm)}. Accepter quand même ?`, confirmLabel: 'Accepter' }))) return;
+                                        act(lead, { action: 'confirm', holdId: held.id, chefId: chef, paid: false }, 'Accepté : le client est prévenu, séance ajoutée au planning');
+                                    }} className="h-10 rounded-full px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+                                        <Check className="w-4 h-4 mr-1" /> Accepter
+                                    </Button>
+                                    <Button variant="outline" disabled={busy} onClick={async () => {
+                                        if (await confirm({ title: 'Refuser cette demande ?', description: 'Le client reçoit un e-mail gentil avec un lien pour choisir une autre date. Le créneau redevient libre.', confirmLabel: 'Refuser', tone: 'danger' })) {
+                                            act(lead, { action: 'refuse', holdId: held.id }, 'Refusé : le client peut choisir une autre date');
+                                        }
+                                    }} className="h-10 rounded-full px-5 font-semibold">
+                                        <X className="w-4 h-4 mr-1" /> Refuser
+                                    </Button>
+                                </div>
                             </div>
                         ) : (
-                            <p className="text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">Plus personne n’est libre à ce créneau. Libérez-le et proposez-en un autre au client.</p>
+                            <div className="space-y-2">
+                                <p className="text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">Plus personne n’est libre à ce créneau. Refusez : le client reçoit un lien pour choisir une autre date.</p>
+                                <Button variant="outline" disabled={busy} onClick={() => act(lead, { action: 'refuse', holdId: held.id }, 'Refusé : le client peut choisir une autre date')} className="h-10 rounded-full px-5 font-semibold">
+                                    <X className="w-4 h-4 mr-1" /> Refuser
+                                </Button>
+                            </div>
                         )}
-                        <button type="button" disabled={busy} onClick={async () => {
-                            if (await confirm({ title: 'Libérer ce créneau ?', description: 'Il redevient disponible pour les autres clients.', confirmLabel: 'Libérer', tone: 'danger' })) {
-                                act(lead, { action: 'release', holdId: held.id }, 'Créneau libéré');
-                            }
-                        }} className="text-xs text-stone-500 underline">Libérer le créneau</button>
                     </div>
                 )}
 

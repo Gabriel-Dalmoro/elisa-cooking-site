@@ -38,7 +38,7 @@ import { brandEmail, emailButton, esc } from './brand/email';
 import { BRAND } from './brand/tokens';
 
 /** The app's e-mails share the brand frame (lib/brand/email.ts), like everything it generates. */
-function layout(kind: string, title: string, body: string, subtitle?: string): string {
+export function layout(kind: string, title: string, body: string, subtitle?: string): string {
     return brandEmail({ kind, title, subtitle, rows: `<tr><td style="padding:16px 32px 0 32px;font-family:${BRAND.cssSans};font-size:15px;line-height:1.6;color:${BRAND.colors.body};">${body}</td></tr>` });
 }
 const row = (label: string, value: string) =>
@@ -50,7 +50,7 @@ export interface LeadEmailData {
     avanceImmediate: boolean | null; message: string;
 }
 
-const leadTable = (l: LeadEmailData) => `<table style="border-collapse:collapse;margin:12px 0;">
+export const leadTable = (l: LeadEmailData) => `<table style="border-collapse:collapse;margin:12px 0;">
 ${row('Téléphone', l.phone)}${row('E-mail', l.email)}${row('Adresse', l.address)}
 ${row('Distance', l.distanceKm != null ? `${l.distanceKm.toFixed(1).replace('.', ',')} km` : '')}
 ${row('Formule', [l.dishCount && `${l.dishCount} recettes`, l.personCount && `${l.personCount} pers.`, l.frequencyLabel].filter(Boolean).join(' · '))}

@@ -81,6 +81,8 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
     const [frequency, setFrequency] = useState<'weekly' | 'biweekly' | 'monthly'>('weekly');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isSubmitSuccess, setIsSubmitSuccess] = useState(false);
+    // The app's booking page for this lead: the client picks a date right after the quote
+    const [bookingUrl, setBookingUrl] = useState<string | null>(null);
     const [isEligible, setIsEligible] = useState(true);
     const [addressDetails, setAddressDetails] = useState<{ address: string; distance: number | null; coords: [number, number] } | null>(null);
 
@@ -303,6 +305,9 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
                 client_phone: formData.phone,
                 client_address: addressDetails?.address || "",
                 service_distance: addressDetails?.distance,
+                // [lon, lat] from the address search: each chef's distance to the client (app only)
+                client_lon: addressDetails?.coords?.[0],
+                client_lat: addressDetails?.coords?.[1],
                 meals_count: calculation.tier.meals,
                 people_count: people,
                 is_subscribed: appliedGiftCard ? false : isSubscribed,
@@ -351,23 +356,22 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
 
             // Also saved in the app (Leads page, booking). Live site: in parallel with n8n, never blocking
             // the client. Preview: waited for, and any failure shown, so a test never fails silently.
-            const saveLead = fetch('/api/leads', {
+            // Waited for (8 s max) because it gives the booking link: shown to the client right away,
+            // and passed to n8n as booking_url for its quote e-mail. A failure never blocks the client.
+            const saved = await fetch('/api/leads', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
-                keepalive: true
-            });
-            if (live) {
-                saveLead.catch(() => undefined);
-            } else {
-                const saved = await saveLead.then(async r => (r.ok ? null : ((await r.json().catch(() => ({}))).error || `erreur ${r.status}`))).catch(e => String(e));
-                if (saved) alert(`Aperçu de test : le lead n'a pas été enregistré dans l'app (${saved}).`);
-            }
+                signal: AbortSignal.timeout(8000)
+            }).then(async r => ({ ok: r.ok, body: await r.json().catch(() => ({})) as { bookingUrl?: string; error?: string } }))
+                .catch(e => ({ ok: false, body: { error: String(e) } as { bookingUrl?: string; error?: string } }));
+            if (!live && !saved.ok) alert(`Aperçu de test : le lead n'a pas été enregistré dans l'app (${saved.body.error || 'erreur'}).`);
+            const link = saved.ok && saved.body.bookingUrl ? saved.body.bookingUrl : null;
             const response = live
                 ? await fetch(webhookUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify({ ...payload, booking_url: link || '' })
                 })
                 : { ok: true };
 
@@ -380,6 +384,7 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
                         body: JSON.stringify({ code: appliedGiftCard.code }),
                     });
                 }
+                setBookingUrl(link);
                 setIsSubmitSuccess(true);
                 setFormData({ name: "", email: "", phone: "", message: "", ingredientConsent: false, termsConsent: false });
                 setAddressDetails(null);
@@ -1038,10 +1043,24 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
                                                 C'est dans la boîte ! 🎉
                                             </h2>
                                             <p className="text-stone-500 text-base leading-relaxed">
-                                                Elisa a bien reçu votre demande et reviendra vers vous <span className="font-bold text-stone-700">sous 24h</span> avec votre devis personnalisé.
+                                                {bookingUrl
+                                                    ? <>Votre devis arrive par e-mail. <span className="font-bold text-stone-700">Choisissez dès maintenant votre date</span> : l’équipe vous la confirme sous 24h.</>
+                                                    : <>Elisa a bien reçu votre demande et reviendra vers vous <span className="font-bold text-stone-700">sous 24h</span> avec votre devis personnalisé.</>}
                                             </p>
                                         </motion.div>
                                     </div>
+
+                                    {bookingUrl && (
+                                        <motion.a
+                                            initial={{ opacity: 0, y: 10 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            transition={{ delay: 0.3 }}
+                                            href={bookingUrl}
+                                            className="flex items-center justify-center gap-3 w-full bg-stone-900 hover:bg-stone-800 text-white rounded-full py-5 px-6 text-lg font-black shadow-xl shadow-stone-900/20 transition-all hover:-translate-y-0.5"
+                                        >
+                                            Choisir ma date <ArrowRight className="h-5 w-5" />
+                                        </motion.a>
+                                    )}
 
                                     {/* Social proof urgency nudge */}
                                     <motion.div

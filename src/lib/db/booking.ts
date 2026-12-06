@@ -12,6 +12,8 @@ import {
     type AvailabilityInput, type AvailabilityRow, type LiveHold, type Slot, type TimeOffRow
 } from '../booking/availability';
 import type { ClientProfile } from '../types/cooking-ops';
+import { calculateDistance } from '../geoUtils';
+import { createBookingHandoverEvent, listCalendarBusy } from '../googleCalendar';
 
 /**
  * Booking in the app (migration 012): leads from the price simulator, each chef's working slots
@@ -20,7 +22,8 @@ import type { ClientProfile } from '../types/cooking-ops';
  */
 
 export const BUSINESS_ID = '00000000-0000-0000-0000-000000000001';
-export const HOLD_HOURS = 24;
+/** Elisa answers within 24 h (promised to the client). The slot stays held until she does, or until the day. */
+export const ANSWER_HOURS = 24;
 
 const db = () => getSupabaseAdmin();
 const isMissing = (e: { code?: string; message?: string }) =>
@@ -60,6 +63,8 @@ export interface Lead {
     message: string;
     clientId: string | null;
     notes: string;
+    lat: number | null;   // the client's address, from the simulator's address search
+    lon: number | null;
     isTest: boolean; // created from a preview (test data)
     statusChangedAt: string;
     createdAt: string;
@@ -73,6 +78,8 @@ export interface BookingHold {
     everyWeeks: 1 | 2 | 4 | null;
     avanceImmediate: boolean;
     status: 'held' | 'confirmed' | 'released';
+    refusedAt: string | null;
+    gcalEventId: string | null;
     expiresAt: string;
     paidAt: string | null;
     confirmedAt: string | null;
@@ -86,11 +93,11 @@ const rowToLead = (r: any): Lead => ({
     isSubscribed: !!r.is_subscribed, frequency: r.frequency, frequencyLabel: r.frequency_label || '',
     priceClient: r.price_client || '', priceBilled: r.price_billed || '', urssafShare: r.urssaf_share || '',
     avanceImmediate: r.avance_immediate, promo: r.promo || '', giftCardCode: r.gift_card_code || '', message: r.message || '',
-    clientId: r.client_id, notes: r.notes || '', isTest: !!r.is_test, statusChangedAt: r.status_changed_at, createdAt: r.created_at
+    clientId: r.client_id, notes: r.notes || '', lat: r.lat ?? null, lon: r.lon ?? null, isTest: !!r.is_test, statusChangedAt: r.status_changed_at, createdAt: r.created_at
 });
 const rowToHold = (r: any): BookingHold => ({
     id: r.id, leadId: r.lead_id, date: r.date, timeSlot: r.time_slot, everyWeeks: r.every_weeks ?? null,
-    avanceImmediate: !!r.avance_immediate, status: r.status, expiresAt: r.expires_at, paidAt: r.paid_at,
+    avanceImmediate: !!r.avance_immediate, status: r.status, refusedAt: r.refused_at ?? null, gcalEventId: r.gcal_event_id ?? null, expiresAt: r.expires_at, paidAt: r.paid_at,
     confirmedAt: r.confirmed_at, createdAt: r.created_at
 });
  
@@ -124,6 +131,10 @@ export function leadFromSimulator(body: Record<string, unknown>) {
         promo: str(body.promo_applied, 120) || null,
         gift_card_code: str(body.gift_card_code, 40) || null,
         message: str(body.custom_message, 2000) || null,
+        ...(() => {
+            const lat = num(body.client_lat), lon = num(body.client_lon);
+            return lat != null && lon != null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : {};
+        })(),
         consents: { ingredients: body.ingredient_consent === 'Validé', terms: body.terms_consent === 'Validé' },
         // The menu HTML is large and only useful for the n8n e-mail: not kept
         raw: Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'weekly_menu_html').map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 4000) : v]))
@@ -134,6 +145,11 @@ export async function createLead(fields: NonNullable<ReturnType<typeof leadFromS
     const { data, error } = await db().from('leads')
         .insert({ ...fields, business_id: BUSINESS_ID, token: randomBytes(18).toString('base64url'), is_test: isTestEnvironment() })
         .select('*').single();
+    if (error && /\b(lat|lon)\b/.test(error.message || '') && ('lat' in fields)) {
+        const { lat: _lat, lon: _lon, ...rest } = fields as typeof fields & { lat?: number; lon?: number };
+        void _lat; void _lon;
+        return createLead(rest as typeof fields);
+    }
     if (error && /is_test/.test(error.message || '')) {
         throw new Error('La base date d’avant le mode test : relancez la migration 012 dans Supabase (elle ajoute la colonne is_test).');
     }
@@ -232,13 +248,19 @@ export async function removeTimeOff(id: string, staffId?: string): Promise<void>
 /** Everything the availability rules need, for dates from `from` to `to`. */
 export async function loadAvailabilityInput(from: string, to: string): Promise<AvailabilityInput & { holdLeads: Map<string, string> }> {
     await releaseExpiredHolds();
-    const [staff, availability, timeOff, sessions, holds] = await Promise.all([
-        listStaff(), listAvailability(), listTimeOff(from, to), listSessions(from, to), liveHolds()
+    const calendarTo = addDays(from, WEEKS_SHOWN * 7 + 7) < to ? addDays(from, WEEKS_SHOWN * 7 + 7) : to;
+    const [staff, availability, timeOff, sessions, holds, busy] = await Promise.all([
+        listStaff(), listAvailability(), listTimeOff(from, to), listSessions(from, to), liveHolds(), listCalendarBusy(from, calendarTo)
     ]);
+    // Elisa's own appointments in her Google Calendar: busy for her (not the app's sessions, counted already)
+    const working = new Set(availability.map(a => a.staffId));
+    const owner = staff.find(s => s.active && s.role === 'owner' && working.has(s.userId));
+    const known = new Set(sessions.map(s => s.gcalEventId).filter(Boolean));
+    const calendarOff: TimeOffRow[] = owner && busy ? busy.filter(b => !known.has(b.eventId)).map(b => ({ staffId: owner.userId, date: b.date, timeSlot: b.timeSlot })) : [];
     return {
         team: staff.filter(s => s.active).map(s => ({ id: s.userId, isOwner: s.role === 'owner' })),
         availability,
-        timeOff,
+        timeOff: [...timeOff, ...calendarOff],
         sessions: sessions.map(s => ({ date: s.dateIso, timeSlot: s.timeSlot, assignedTo: s.assignedTo ?? null })),
         holds,
         holdLeads: new Map(holds.map(h => [h.id, h.leadId]))
@@ -279,7 +301,7 @@ export async function holdSlot(lead: Lead, input: { date: string; timeSlot: Slot
         time_slot: input.timeSlot,
         every_weeks: input.everyWeeks,
         avance_immediate: input.avanceImmediate,
-        expires_at: new Date(now.getTime() + HOLD_HOURS * 3600_000).toISOString()
+        expires_at: `${input.date}T00:00:00Z`
     }).select('*').single();
     if (error) fail('Réservation du créneau impossible', error);
     await setLeadStatus(lead.id, 'slot_held', { avance_immediate: input.avanceImmediate });
@@ -288,7 +310,8 @@ export async function holdSlot(lead: Lead, input: { date: string; timeSlot: Slot
 
 // ---------------------------------------------------------------- Elisa's actions
 
-export interface LeadWithHold { lead: Lead; hold: BookingHold | null; freeChefIds: string[] }
+export interface ChefDistance { km: number | null; maxKm: number | null; tooFar: boolean }
+export interface LeadWithHold { lead: Lead; hold: BookingHold | null; freeChefIds: string[]; distances: Record<string, ChefDistance> }
 
 /** The Leads page: every lead, newest first, with its current (or last) held slot. */
 export async function listLeadsWithHolds(): Promise<LeadWithHold[]> {
@@ -298,7 +321,7 @@ export async function listLeadsWithHolds(): Promise<LeadWithHold[]> {
     const { data, error } = await query.order('created_at', { ascending: false }).limit(300);
     if (error) fail('Lecture des leads impossible', error);
     const leads = (data || []).map(rowToLead);
-    const holds = await holdsForLeads(leads.map(l => l.id));
+    const [holds, zones] = await Promise.all([holdsForLeads(leads.map(l => l.id)), getZones().catch(() => null)]);
     const latest = new Map<string, BookingHold>();
     for (const h of holds) if (!latest.has(h.leadId)) latest.set(h.leadId, h);
 
@@ -315,7 +338,7 @@ export async function listLeadsWithHolds(): Promise<LeadWithHold[]> {
         const freeChefIds = hold && hold.status === 'held' && input
             ? freeChefs(input, hold.date, hold.timeSlot).filter(id => occurrences(hold.date, hold.everyWeeks).every(d => freeChefs(input!, d, hold.timeSlot).includes(id)))
             : [];
-        return { lead, hold, freeChefIds };
+        return { lead, hold, freeChefIds, distances: chefDistances(lead, zones) };
     });
 }
 
@@ -373,7 +396,7 @@ async function clientForLead(lead: Lead, chefId: string | null): Promise<ClientP
  * recurring booking). The client file is found or created, the session (or the series) is planned,
  * and the lead becomes « confirmé ».
  */
-export async function confirmHold(holdId: string, input: { chefId: string; paid: boolean }): Promise<{ clientId: string }> {
+export async function confirmHold(holdId: string, input: { chefId: string; paid: boolean }) {
     await releaseExpiredHolds();
     const { data, error } = await db().from('booking_holds').select('*').eq('id', holdId).maybeSingle();
     if (error) fail('Lecture du créneau impossible', error);
@@ -408,7 +431,125 @@ export async function confirmHold(holdId: string, input: { chefId: string; paid:
         .update({ status: 'confirmed', confirmed_at: now, ...(input.paid ? { paid_at: hold.paidAt || now } : {}) }).eq('id', hold.id);
     if (holdError) fail('Confirmation impossible', holdError);
     await setLeadStatus(lead.id, 'confirmed', { client_id: client.id });
-    return { clientId: client.id };
+
+    // Hand-over to n8n (Abby invoice, payment e-mail, reminder), as when Google's booking page was used
+    let handover: { done: boolean; error?: string } = { done: false };
+    if (n8nBridgeOn() && !lead.isTest) {
+        const details = [
+            lead.dishCount && `${lead.dishCount} recettes`, lead.personCount && `${lead.personCount} pers.`, lead.frequencyLabel,
+            lead.phone && `Tél. ${lead.phone}`, lead.address, `Réservé depuis le site · cuisiné par ${chef.displayName}`
+        ].filter(Boolean).join('\n');
+        const event = await createBookingHandoverEvent({ clientName: lead.name, clientEmail: lead.email, dateIso: hold.date, timeSlot: hold.timeSlot, details });
+        handover = { done: event.success, error: event.error };
+        if (event.eventId) {
+            await db().from('booking_holds').update({ gcal_event_id: event.eventId }).eq('id', hold.id);
+            // The planning's calendar sync must find this session, not add a second one
+            await db().from('cooking_sessions').update({ gcal_event_id: event.eventId })
+                .eq('client_id', client.id).eq('date', hold.date).eq('time_slot', hold.timeSlot).is('gcal_event_id', null);
+        }
+    }
+    return { clientId: client.id, lead, hold, chefName: chef.displayName, handover };
+}
+
+/** n8n's booking workflow takes over after Elisa accepts (invoice…). N8N_BOOKING_BRIDGE=0 to stop. */
+export const n8nBridgeOn = () => process.env.N8N_BOOKING_BRIDGE !== '0';
+
+/** Elisa refuses a request: the slot is freed and the client can pick another date with the same link. */
+export async function refuseHold(holdId: string): Promise<{ lead: Lead; hold: BookingHold }> {
+    const { data, error } = await db().from('booking_holds').select('*').eq('id', holdId).maybeSingle();
+    if (error) fail('Lecture du créneau impossible', error);
+    if (!data) throw new Error('Créneau introuvable');
+    const hold = rowToHold(data);
+    if (hold.status !== 'held') throw new Error('Cette demande n’est plus en attente.');
+    const lead = await getLead(hold.leadId);
+    if (!lead) throw new Error('Lead introuvable');
+    assertLeadEditable(lead);
+    const now = new Date().toISOString();
+    const { error: upError } = await db().from('booking_holds').update({ status: 'released', released_at: now, refused_at: now }).eq('id', holdId);
+    if (upError && /refused_at/.test(upError.message || '')) {
+        await db().from('booking_holds').update({ status: 'released', released_at: now }).eq('id', holdId);
+    } else if (upError) fail('Refus impossible', upError);
+    await setLeadStatus(lead.id, 'new');
+    return { lead, hold };
+}
+
+/** Requests waiting for Elisa's answer (for « À faire »). */
+export async function pendingRequests(): Promise<{ leadId: string; name: string; date: string; timeSlot: string; heldAt: string }[]> {
+    await releaseExpiredHolds();
+    const { data, error } = await db().from('booking_holds').select('lead_id, date, time_slot, created_at').eq('status', 'held').order('created_at');
+    if (error) { if (isMissing(error)) return []; fail('Lecture des demandes impossible', error); }
+    const rows = (data || []) as { lead_id: string; date: string; time_slot: string; created_at: string }[];
+    if (!rows.length) return [];
+    const { data: leads } = await db().from('leads').select('id, name, is_test').in('id', rows.map(r => r.lead_id));
+    const byId = new Map(((leads || []) as { id: string; name: string; is_test: boolean }[]).map(l => [l.id, l]));
+    return rows
+        .filter(r => byId.has(r.lead_id) && byId.get(r.lead_id)!.is_test === isTestEnvironment())
+        .map(r => ({ leadId: r.lead_id, name: byId.get(r.lead_id)!.name, date: r.date, timeSlot: r.time_slot, heldAt: r.created_at }));
+}
+
+// ---------------------------------------------------------------- zones
+
+/**
+ * The business's usual zone (« dans notre zone habituelle », told to the client, never a block) and
+ * each chef's starting point and how far they go (shown to Elisa only, when she picks who cooks).
+ */
+export interface ChefZone { address: string; lat: number | null; lon: number | null; maxKm: number | null }
+export interface Zones { usualZoneKm: number; baseLat: number | null; baseLon: number | null; chefs: Record<string, ChefZone> }
+
+export async function getZones(): Promise<Zones> {
+    const [{ data: biz, error }, { data: staff, error: staffError }] = await Promise.all([
+        db().from('businesses').select('usual_zone_km, base_lat, base_lon').eq('id', BUSINESS_ID).maybeSingle(),
+        db().from('staff').select('user_id, base_address, base_lat, base_lon, max_km')
+    ]);
+    if (error || staffError) throw new Error('Zones pas encore activées (migration 018 à lancer dans Supabase).');
+    const b = (biz || {}) as { usual_zone_km?: number | string; base_lat?: number | null; base_lon?: number | null };
+    const chefs: Record<string, ChefZone> = {};
+    for (const r of (staff || []) as { user_id: string; base_address: string | null; base_lat: number | null; base_lon: number | null; max_km: number | string | null }[]) {
+        chefs[r.user_id] = { address: r.base_address || '', lat: r.base_lat, lon: r.base_lon, maxKm: r.max_km == null ? null : Number(r.max_km) };
+    }
+    return { usualZoneKm: Number(b.usual_zone_km ?? 7.5), baseLat: b.base_lat ?? null, baseLon: b.base_lon ?? null, chefs };
+}
+
+export async function setChefZone(staffId: string, zone: ChefZone): Promise<void> {
+    const { error } = await db().from('staff').update({
+        base_address: zone.address.slice(0, 300) || null, base_lat: zone.lat, base_lon: zone.lon,
+        max_km: zone.maxKm != null && zone.maxKm > 0 && zone.maxKm < 500 ? Math.round(zone.maxKm * 10) / 10 : null
+    }).eq('user_id', staffId);
+    if (error) throw new Error(/base_|max_km/.test(error.message) ? 'Lancez la migration 018 dans Supabase.' : error.message);
+}
+
+export async function setUsualZone(km: number): Promise<void> {
+    if (!(km > 0 && km < 500)) throw new Error('Distance invalide');
+    const { error } = await db().from('businesses').update({ usual_zone_km: Math.round(km * 10) / 10 }).eq('id', BUSINESS_ID);
+    if (error) throw new Error(/usual_zone/.test(error.message) ? 'Lancez la migration 018 dans Supabase.' : error.message);
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/** Each chef's distance to this client (their own starting point, else the business's). */
+export function chefDistances(lead: Lead, zones: Zones | null): Record<string, ChefDistance> {
+    if (!zones) return {};
+    const out: Record<string, ChefDistance> = {};
+    for (const [id, z] of Object.entries(zones.chefs)) {
+        const lat = z.lat ?? zones.baseLat, lon = z.lon ?? zones.baseLon;
+        const km = lead.lat != null && lead.lon != null && lat != null && lon != null
+            ? round1(calculateDistance(lat, lon, lead.lat, lead.lon))
+            : (z.lat == null ? lead.distanceKm : null); // no own starting point: the simulator's distance (from Elisa's)
+        out[id] = { km, maxKm: z.maxKm, tooFar: km != null && z.maxKm != null && km > z.maxKm };
+    }
+    return out;
+}
+
+/** For the client's booking page: inside the usual zone, outside, or unknown. */
+export async function zoneFor(lead: Lead): Promise<'inside' | 'outside' | 'unknown'> {
+    const zones = await getZones().catch(() => null);
+    const usual = zones?.usualZoneKm ?? 7.5;
+    let km = lead.distanceKm;
+    if (zones?.baseLat != null && zones.baseLon != null && lead.lat != null && lead.lon != null) {
+        km = calculateDistance(zones.baseLat, zones.baseLon, lead.lat, lead.lon);
+    }
+    if (km == null) return 'unknown';
+    return km <= usual ? 'inside' : 'outside';
 }
 
 // ---------------------------------------------------------------- test data (previews)
@@ -446,3 +587,14 @@ export async function deleteTestData(): Promise<{ leads: number; clients: number
     }
     return { leads: rows.length, clients: clients.length };
 }
+
+/** Who gets the booking requests: BOOKING_OWNER_EMAIL, else the business's owner e-mail. */
+export async function ownerEmail(): Promise<string> {
+    if (process.env.BOOKING_OWNER_EMAIL) return process.env.BOOKING_OWNER_EMAIL;
+    const { data } = await db().from('businesses').select('owner_email').eq('id', BUSINESS_ID).maybeSingle();
+    return (data as { owner_email?: string } | null)?.owner_email || '';
+}
+
+/** « mardi 14 janvier (matin) » */
+export const slotLabel = (date: string, timeSlot: Slot) =>
+    `${new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`))} (${timeSlot.toLowerCase()})`;

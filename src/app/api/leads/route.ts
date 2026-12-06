@@ -28,7 +28,8 @@ export async function POST(req: NextRequest) {
             const mail = newLeadEmail(lead, `${req.nextUrl.origin}/admin/leads?lead=${lead.id}`);
             await sendEmail({ to: owner, ...mail }).catch(() => undefined);
         }
-        return NextResponse.json({ success: true });
+        // The simulator sends the client straight to the date picker, and gives n8n the same link
+        return NextResponse.json({ success: true, token: lead.token, bookingUrl: `${req.nextUrl.origin}/reserver/${lead.token}` });
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.error('[leads] not saved:', message);

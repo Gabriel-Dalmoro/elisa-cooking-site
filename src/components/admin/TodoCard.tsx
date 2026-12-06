@@ -2,9 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { BookOpen, Check, ChevronDown, ChevronRight, Clock, Euro, Flame, ListChecks, Send, Wallet } from 'lucide-react';
+import { BookOpen, CalendarCheck, Check, ChevronDown, ChevronRight, Clock, Euro, Flame, ListChecks, Send, Wallet } from 'lucide-react';
 
-type Icon = 'receipt' | 'send' | 'choice' | 'menu' | 'flame' | 'euro';
+type Icon = 'receipt' | 'send' | 'choice' | 'menu' | 'flame' | 'euro' | 'calendar';
 interface Item { id: string; urgency: number; icon: Icon; title: string; detail: string; href: string; action: string }
 
 const ICONS: Record<Icon, { el: React.ElementType; tint: string }> = {
@@ -13,7 +13,8 @@ const ICONS: Record<Icon, { el: React.ElementType; tint: string }> = {
     choice: { el: ListChecks, tint: 'bg-amber-50 text-amber-700' },
     menu: { el: BookOpen, tint: 'bg-sky-50 text-sky-700' },
     flame: { el: Flame, tint: 'bg-amber-50 text-amber-700' },
-    euro: { el: Euro, tint: 'bg-emerald-50 text-emerald-700' }
+    euro: { el: Euro, tint: 'bg-emerald-50 text-emerald-700' },
+    calendar: { el: CalendarCheck, tint: 'bg-amber-50 text-amber-700' }
 };
 const SHOWN = 4;
 const KEY = 'todo-later';

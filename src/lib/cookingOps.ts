@@ -131,10 +131,14 @@ export async function syncWeekFromCalendar(offsetWeeks: number) {
     let matchedCount = 0;
     let unmatchedCount = 0;
     const sessions: SessionInput[] = [];
+    // Sessions already linked to an event (e.g. a booking accepted in the app): keep their client
+    const linked = new Map((await listSessions(startIso, endIso)).filter(s => s.gcalEventId && s.clientId).map(s => [s.gcalEventId!, s.clientId]));
+    const byId = new Map(clients.map(c => [c.id, c]));
 
     for (const match of result.matches) {
         if (!match.gcalEventId) continue;
-        const client = match.matchedClient || (match.extractedName ? matchEventToClient(match.extractedName, clients) : null);
+        const known = linked.get(match.gcalEventId);
+        const client = (known && byId.get(known)) || match.matchedClient || (match.extractedName ? matchEventToClient(match.extractedName, clients) : null);
         if (client) matchedCount++; else unmatchedCount++;
 
         sessions.push({
