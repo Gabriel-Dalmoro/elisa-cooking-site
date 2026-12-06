@@ -12,13 +12,15 @@ const emails = (v: string | undefined) => (v || '').split(',').map(e => e.trim()
 
 /** The developer (Gabriel): DEVELOPER_EMAILS in Vercel. Sees the usage page, is never tracked. */
 export function isDeveloper(staff: CurrentStaff | null): boolean {
-    if (!staff?.email) return false;
-    return emails(process.env.DEVELOPER_EMAILS || process.env.ANALYTICS_EXCLUDE_EMAILS).includes(staff.email.toLowerCase());
+    const list = emails(process.env.DEVELOPER_EMAILS || process.env.ANALYTICS_EXCLUDE_EMAILS);
+    // The team record's e-mail or the login e-mail: either one counts (they can differ)
+    return [staff?.email, staff?.loginEmail].some(e => !!e && list.includes(e.toLowerCase()));
 }
 
 export function shouldTrack(staff: CurrentStaff | null): boolean {
     if (!staff || staff.isPreview || isTestEnvironment() || isDeveloper(staff)) return false;
-    return !emails(process.env.ANALYTICS_EXCLUDE_EMAILS).includes((staff.email || '').toLowerCase());
+    const excluded = emails(process.env.ANALYTICS_EXCLUDE_EMAILS);
+    return ![staff.email, staff.loginEmail].some(e => !!e && excluded.includes(e.toLowerCase()));
 }
 
 /** « /admin/cuisine/3f2a… » → « /admin/cuisine/[id] » (one page, whatever the client). */

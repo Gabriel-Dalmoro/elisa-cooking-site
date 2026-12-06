@@ -15,10 +15,11 @@ export interface CurrentStaff {
     role: StaffRole;
     displayName: string | null;
     email: string | null;
+    loginEmail?: string | null; // the e-mail used to log in (may differ from the team record's)
     isPreview?: boolean; // preview deployment without login (never in production)
 }
 
-async function loadStaff(userId: string): Promise<CurrentStaff | null> {
+async function loadStaff(userId: string, loginEmail: string | null = null): Promise<CurrentStaff | null> {
     const { data: staff, error } = await getSupabaseAdmin()
         .from('staff')
         .select('*')
@@ -34,7 +35,8 @@ async function loadStaff(userId: string): Promise<CurrentStaff | null> {
         // 'assistant' was the pre-006 name of the chef role
         role: staff.role === 'owner' ? 'owner' : 'chef',
         displayName: staff.display_name || null,
-        email: staff.email || null
+        email: staff.email || loginEmail || null,
+        loginEmail
     };
 }
 
@@ -44,7 +46,7 @@ async function loadStaff(userId: string): Promise<CurrentStaff | null> {
 export async function getCurrentStaff(): Promise<CurrentStaff | null> {
     const supabase = await createSupabaseServerClient();
     const { data: { user } } = await supabase.auth.getUser();
-    if (user) return loadStaff(user.id);
+    if (user) return loadStaff(user.id, user.email || null);
 
     // Preview deployments (not main): no login. Acts as Elisa, or as a chef picked with
     // « Voir comme » to test what they see. Production never gets here.
