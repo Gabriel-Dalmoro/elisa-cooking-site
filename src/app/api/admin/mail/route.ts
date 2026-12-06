@@ -5,6 +5,7 @@ import { encryptionReady } from '@/lib/mail/crypto';
 import { deliver, disconnectMailAccount, getMailAccount, listMessages, retryDue, sendMail } from '@/lib/mail/outbox';
 import { isTestEnvironment } from '@/lib/testMode';
 import { mailPausedResponse } from '@/lib/features';
+import { brandTextEmail } from '@/lib/brand/email';
 
 /**
  * E-mails (Elisa only).
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest) {
             const account = await getMailAccount();
             const message = await sendMail({
                 kind: 'demo_fail', to: account?.email || 'client@exemple.fr', subject: 'E-mail d’essai qui échoue une fois',
-                html: '<p>Aperçu : cet e-mail échoue au premier essai, puis passe avec « Réessayer ».</p>'
+                html: brandTextEmail('Aperçu : cet e-mail échoue au premier essai, puis passe avec « Réessayer ».', { kind: 'Essai' })
             });
             return NextResponse.json({ message });
         }
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest) {
             const staff = await getCurrentStaff();
             const message = await sendMail({
                 kind: 'test', to: account.email, subject: 'Test : l’app envoie bien vos e-mails',
-                html: '<p>Bonjour,</p><p>Cet e-mail a été envoyé par votre app, depuis votre Gmail. Tout fonctionne.</p>',
+                html: brandTextEmail('Bonjour,\n\nCet e-mail a été envoyé par votre app, depuis votre Gmail. Tout fonctionne.', { kind: 'Test', title: 'Vos e-mails partent bien' }),
                 createdBy: staff?.userId
             });
             return NextResponse.json({ message });

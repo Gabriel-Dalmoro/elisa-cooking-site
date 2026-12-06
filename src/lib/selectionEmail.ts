@@ -7,6 +7,8 @@ import { alignSelectionToMenu } from './chosenDishes';
 import { withClientCounts } from './clientCounts';
 import { getStaffMember } from './db/staff';
 import { isTestEnvironment } from './testMode';
+import { brandEmail, emailBox, emailButton, emailSection } from './brand/email';
+import { BRAND } from './brand/tokens';
 
 /**
  * Email to Elisa when a client sends their dish choices. For a chef's client: to the chef, Elisa in copy.
@@ -28,17 +30,9 @@ function sessionLabel(s: BookingSession): string {
     return `${s.dayName} ${date} — ${s.timeSlot} · ${s.dishCount} plats · ${s.personCount} pers.`;
 }
 
-function section(title: string, body: string): string {
-    return `
-        <tr><td style="padding:20px 28px 0 28px;">
-            <div style="font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#a8a29e;margin-bottom:8px;">${esc(title)}</div>
-            ${body}
-        </td></tr>`;
-}
-
-function button(href: string, label: string): string {
-    return `<a href="${esc(href)}" style="display:inline-block;background:#E1567A;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 18px;border-radius:999px;margin:0 6px 8px 0;">${esc(label)}</a>`;
-}
+// The brand frame shared by every e-mail (lib/brand/email.ts)
+const section = emailSection;
+const button = (href: string, label: string, i = 0) => emailButton(href, label, i === 0 ? 'primary' : 'secondary');
 
 export function buildSelectionEmail(input: {
     client: ClientProfile;
@@ -63,9 +57,9 @@ export function buildSelectionEmail(input: {
     const subject = `${added.length > 0 ? '⚠️ ' : ''}${client.name} a choisi ses plats — ${menu.weekLabel}`;
 
     const dishRows = dishes.map((d, i) => `
-        <div style="padding:10px 0;border-bottom:1px solid #f5f5f4;">
+        <div style="padding:10px 0;border-bottom:1px solid #f5f5f4;font-family:${BRAND.cssSans};">
             <span style="color:#E1567A;font-weight:700;">${i + 1}.</span>
-            <span style="font-weight:600;color:#1c1917;">${esc(d.name)}</span>
+            <span style="font-family:${BRAND.cssSerif};font-weight:600;font-size:16px;color:#1c1917;">${esc(d.name)}</span>
             ${d.note ? `<div style="font-size:13px;color:#78716c;font-style:italic;margin:4px 0 0 18px;">« ${esc(d.note)} »</div>` : ''}
         </div>`).join('');
 
@@ -97,34 +91,25 @@ export function buildSelectionEmail(input: {
         : `<div style="font-size:13px;color:#b45309;">Aucune séance trouvée cette semaine dans le planning (formule : ${client.defaultDishCount} plats · ${client.personCount} pers.).</div>`;
 
     const buttons = [
-        ...sessions.map(s => button(`${baseUrl}/admin/cuisine/${encodeURIComponent(s.id)}`, sessions.length > 1 ? `Fiche cuisine (${s.dayName})` : 'Ouvrir la fiche cuisine')),
-        button(`${baseUrl}/admin/semaine`, 'Voir le planning')
+        ...sessions.map((s, i) => button(`${baseUrl}/admin/cuisine/${encodeURIComponent(s.id)}`, sessions.length > 1 ? `Fiche cuisine (${s.dayName})` : 'Ouvrir la fiche cuisine', i)),
+        button(`${baseUrl}/admin/semaine`, 'Voir le planning', 1)
     ].join('');
 
-    const html = `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
-<body style="margin:0;padding:0;background:#fafaf9;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#1c1917;line-height:1.5;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fafaf9;padding:24px 12px;">
-<tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #e7e5e4;border-radius:20px;overflow:hidden;">
-    <tr><td style="background:#E1567A;padding:24px 28px;color:#ffffff;">
-        <div style="font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;opacity:0.85;">Nouveaux choix reçus</div>
-        <div style="font-size:24px;font-weight:700;margin-top:4px;">${esc(client.name)}</div>
-        <div style="font-size:14px;opacity:0.9;margin-top:2px;">${esc(menu.weekLabel)} · ${total} plat${total > 1 ? 's' : ''} · ${client.personCount} pers.</div>
-    </td></tr>
-    ${section('Séance', sessionBody)}
-    ${section(`Plats choisis (${total})`, dishRows + customRow)}
-    ${selection.generalNote ? section('Message du client', `<div style="font-size:14px;color:#44403c;background:#fafaf9;border:1px solid #e7e5e4;border-radius:12px;padding:12px 14px;">${nl2br(selection.generalNote)}</div>`) : ''}
-    ${section('Allergies & préférences', allergyBody)}
-    ${practical ? section('Infos pratiques', practical) : ''}
-    <tr><td style="padding:24px 28px 20px 28px;">${buttons}</td></tr>
-    <tr><td style="padding:0 28px 24px 28px;font-size:11px;color:#a8a29e;">
-        Envoyé automatiquement le ${esc(new Date(selection.submittedAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'long', timeStyle: 'short' }))}.
-    </td></tr>
-</table>
-</td></tr>
-</table>
-</body></html>`;
+    const html = brandEmail({
+        preheader: `${total} plat${total > 1 ? 's' : ''} choisis pour la ${menu.weekLabel.toLowerCase()}`,
+        kind: 'Nouveaux choix reçus',
+        title: client.name,
+        subtitle: `${menu.weekLabel} · ${total} plat${total > 1 ? 's' : ''} · ${client.personCount} pers.`,
+        rows: [
+            section('Séance', sessionBody),
+            section(`Plats choisis (${total})`, dishRows + customRow),
+            selection.generalNote ? section('Message du client', emailBox(nl2br(selection.generalNote))) : '',
+            section('Allergies & préférences', allergyBody),
+            practical ? section('Infos pratiques', practical) : '',
+            `<tr><td style="padding:24px 32px 0 32px;">${buttons}</td></tr>`
+        ].join(''),
+        footer: `Envoyé automatiquement le ${esc(new Date(selection.submittedAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'long', timeStyle: 'short' }))}.`
+    });
 
     const text = [
         `${client.name} — ${menu.weekLabel}`,

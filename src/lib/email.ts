@@ -34,19 +34,15 @@ export async function sendEmail(input: { to: string; subject: string; html: stri
 
 // ---------------------------------------------------------------- templates (same look as the n8n e-mails)
 
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+import { brandEmail, emailButton, esc } from './brand/email';
+import { BRAND } from './brand/tokens';
 
-function layout(title: string, body: string): string {
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${esc(title)}</title></head>
-<body style="margin:0;padding:0;background:#fafaf9;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#1c1917;line-height:1.6;">
-<div style="max-width:600px;margin:0 auto;padding:32px 16px;">
-<p style="text-align:center;font-weight:700;font-size:18px;margin:0 0 24px;">Elisa <span style="color:#E1567A;">Batch Cooking</span></p>
-<div style="background:#ffffff;border:1px solid #e7e5e4;border-radius:24px;padding:28px;">${body}</div>
-</div></body></html>`;
+/** The app's e-mails share the brand frame (lib/brand/email.ts), like everything it generates. */
+function layout(kind: string, title: string, body: string, subtitle?: string): string {
+    return brandEmail({ kind, title, subtitle, rows: `<tr><td style="padding:16px 32px 0 32px;font-family:${BRAND.cssSans};font-size:15px;line-height:1.6;color:${BRAND.colors.body};">${body}</td></tr>` });
 }
-
 const row = (label: string, value: string) =>
-    value ? `<tr><td style="padding:4px 12px 4px 0;color:#78716c;font-size:14px;white-space:nowrap;">${esc(label)}</td><td style="padding:4px 0;font-size:14px;">${esc(value)}</td></tr>` : '';
+    value ? `<tr><td style="padding:6px 14px 6px 0;color:${BRAND.colors.muted};font-size:14px;white-space:nowrap;vertical-align:top;">${esc(label)}</td><td style="padding:6px 0;font-size:14px;color:${BRAND.colors.ink};">${esc(value)}</td></tr>` : '';
 
 export interface LeadEmailData {
     name: string; email: string; phone: string; address: string; distanceKm: number | null;
@@ -67,8 +63,7 @@ ${row('Message', l.message)}
 export function newLeadEmail(l: LeadEmailData, adminUrl: string) {
     return {
         subject: `Nouvelle demande : ${l.name}`,
-        html: layout("Nouvelle demande", `<h1 style="font-size:20px;margin:0 0 8px;">Nouvelle demande : ${esc(l.name)}</h1>${leadTable(l)}
-<p style="margin:20px 0 0;"><a href="${esc(adminUrl)}" style="background:#E1567A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600;">Voir dans l’admin</a></p>`)
+        html: layout('Nouvelle demande', l.name, `${leadTable(l)}<p style="margin:20px 0 0;">${emailButton(adminUrl, 'Voir dans l’admin')}</p>`)
     };
 }
 
@@ -76,9 +71,7 @@ export function newLeadEmail(l: LeadEmailData, adminUrl: string) {
 export function slotHeldEmail(l: LeadEmailData, slot: string, adminUrl: string) {
     return {
         subject: `Créneau réservé : ${l.name}, ${slot}`,
-        html: layout('Créneau réservé', `<h1 style="font-size:20px;margin:0 0 8px;">${esc(l.name)} a réservé ${esc(slot)}</h1>
-<p style="margin:0;color:#57534e;">Le créneau est gardé 24 h. Confirmez-le dans l’admin en choisissant qui cuisine.</p>${leadTable(l)}
-<p style="margin:20px 0 0;"><a href="${esc(adminUrl)}" style="background:#E1567A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600;">Confirmer</a></p>`)
+        html: layout('Créneau réservé', `${l.name} a réservé ${slot}`, `<p style="margin:0;">Le créneau est gardé 24 h. Confirmez-le dans l’admin en choisissant qui cuisine.</p>${leadTable(l)}<p style="margin:20px 0 0;">${emailButton(adminUrl, 'Confirmer')}</p>`)
     };
 }
 
@@ -89,8 +82,7 @@ export function slotHeldClientEmail(firstName: string, slot: string, avanceImmed
         : 'Vous allez recevoir votre facture avec un lien de paiement. Votre créneau est confirmé dès le paiement reçu.';
     return {
         subject: `Votre créneau est réservé pour 24 h : ${slot}`,
-        html: layout('Créneau réservé', `<h1 style="font-size:20px;margin:0 0 8px;">Merci ${esc(firstName)} !</h1>
-<p style="margin:0 0 12px;">Votre créneau <strong>${esc(slot)}</strong> est réservé pour vous pendant 24 h.</p>
-<p style="margin:0;color:#57534e;">${esc(next)}</p>`)
+        html: layout('Créneau réservé', `Merci ${firstName} !`, `<p style="margin:0 0 12px;">Votre créneau <strong>${esc(slot)}</strong> est réservé pour vous pendant 24 h.</p>
+<p style="margin:0;">${esc(next)}</p>`)
     };
 }

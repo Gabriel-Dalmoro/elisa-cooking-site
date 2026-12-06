@@ -43,6 +43,11 @@ const firstName = (label: string) => label.split(/\s+/)[0];
  * A tick here is the same tick as on that client's own list (saved with « Enregistrer »).
  */
 export default function CombinedGroceryList({ list, saved, savedEdits, extras, onExtrasChange, onSave, onCopied, foldKey = 'courses-groupees' }: Props) {
+    // The shopping bar sits at the bottom: lift the feedback button above it while this list is open
+    useEffect(() => {
+        document.documentElement.style.setProperty('--fab-lift', '4.5rem');
+        return () => { document.documentElement.style.removeProperty('--fab-lift'); };
+    }, []);
     const clients = useMemo(() => list.clients || [], [list]);
     const [ticks, setTicks] = useState<Ticks>(saved);
     const [lastSaved, setLastSaved] = useState<Ticks>(saved);

@@ -5,6 +5,8 @@ import { StaffProvider, ChefSummary } from '@/components/admin/StaffContext';
 import PreviewViewAs from '@/components/admin/PreviewViewAs';
 import { PausedModulesProvider } from '@/components/admin/FeatureContext';
 import { bookingLive, mailLive } from '@/lib/features';
+import UsageTracker from '@/components/admin/UsageTracker';
+import { isDeveloper, shouldTrack } from '@/lib/usage';
 
 // Who is signed in changes per request
 export const dynamic = 'force-dynamic';
@@ -39,11 +41,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             }}
         >
             <PausedModulesProvider value={[...(bookingLive() ? [] : ['booking']), ...(mailLive() ? [] : ['mail'])]}>
-                <AdminShell role={staff?.role || null} displayName={staff?.displayName || null} businessName="Elisa Batch Cooking">
+                <AdminShell role={staff?.role || null} displayName={staff?.displayName || null} businessName="Elisa Batch Cooking" developer={isDeveloper(staff)}>
                     {children}
                 </AdminShell>
             </PausedModulesProvider>
             <PreviewViewAs />
+            {/* Which pages are used (live site, Elisa and the chefs only) */}
+            {shouldTrack(staff) && <UsageTracker />}
         </StaffProvider>
     );
 }
