@@ -8,7 +8,7 @@ import { BarChart3, ChevronDown, ChevronsLeft, ChevronsRight, LogOut, Menu, More
 import { bottomTabsFor, isActive, isTucked, navFor, type NavItem, type StaffRole } from '@/lib/adminNav';
 import { ShortcutsProvider, useShortcuts } from './ShortcutsContext';
 import { SoonBadge, usePausedModules } from './FeatureContext';
-import FeedbackFooter from './FeedbackFooter';
+import FeedbackButton from './FeedbackButton';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 import { getBuildInfo } from '@/lib/version';
 
@@ -199,8 +199,10 @@ function Frame({ role, displayName, businessName, developer, children }: ShellPr
             {/* The page */}
             <div className={`pt-14 pb-20 lg:pt-0 lg:pb-0 transition-[padding] duration-200 ${collapsed ? 'lg:pl-[76px]' : 'lg:pl-64'}`}>
                 {children}
-                <FeedbackFooter />
             </div>
+
+            {/* Always there, bottom right: an idea or a problem, straight to Gabriel */}
+            <FeedbackButton />
 
             {/* Phone / tablet: the 4 most-used pages */}
             <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-stone-200 pb-[env(safe-area-inset-bottom)] print:hidden">
