@@ -9,13 +9,15 @@ import { getStaffMember } from './db/staff';
 import { isTestEnvironment } from './testMode';
 import { brandEmail, emailBox, emailButton, emailSection } from './brand/email';
 import { BRAND } from './brand/tokens';
+import { appMailReady } from './mail/appMail';
+import { sendMail } from './mail/outbox';
 
 /**
  * Email to Elisa when a client sends their dish choices. For a chef's client: to the chef, Elisa in copy.
  *
- * Sent through an n8n webhook (same setup as the gift card emails): the app builds the
- * whole email, n8n only delivers it. Payload: { to, subject, html, text }.
- * Nothing is sent if N8N_SELECTION_WEBHOOK_URL is not set. A failure never blocks the client.
+ * Sent from the connected Gmail through the app's outbox when e-mail is on (appMailReady), else
+ * through the old n8n webhook N8N_SELECTION_WEBHOOK_URL ({ to, subject, html, text }).
+ * A failure never blocks the client.
  */
 
 const DEFAULT_RECIPIENT = 'contactchefelisa@gmail.com';
@@ -140,12 +142,13 @@ export async function sendSelectionEmail(input: {
     baseUrl: string;
 }): Promise<void> {
     const webhookUrl = process.env.N8N_SELECTION_WEBHOOK_URL;
-    if (isTestEnvironment()) {
+    const viaApp = await appMailReady();
+    if (!viaApp && isTestEnvironment()) {
         console.warn('[Selection email] test mode: no email sent');
         return;
     }
-    if (!webhookUrl) {
-        console.warn('[Selection email] N8N_SELECTION_WEBHOOK_URL is not set: no email sent');
+    if (!viaApp && !webhookUrl) {
+        console.warn('[Selection email] no Gmail connected and N8N_SELECTION_WEBHOOK_URL not set: no email sent');
         return;
     }
 
@@ -165,7 +168,18 @@ export async function sendSelectionEmail(input: {
         const to = chefEmail ? `${chefEmail}, ${elisa}` : elisa;
         if (chef) email.subject = `[${chef.displayName.split(/\s+/)[0] || 'Chef'}] ${email.subject}`;
 
-        const res = await fetch(webhookUrl, {
+        if (viaApp) {
+            // From the connected Gmail, saved in the outbox (E-mails page), retried by itself
+            await sendMail({
+                kind: 'menu_choice', relatedId: input.client.id,
+                to: chefEmail ? [chefEmail, elisa] : elisa,
+                replyTo: input.client.email || undefined,
+                subject: email.subject, html: email.html, text: email.text
+            });
+            return;
+        }
+
+        const res = await fetch(webhookUrl!, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ to, ...email }),

@@ -2,6 +2,8 @@ import { getSupabaseAdmin } from '../supabase/admin';
 import { isTestEnvironment } from '../testMode';
 import { sendEmail } from '../email';
 import { brandTextEmail } from '../brand/email';
+import { appMailReady, developerEmails } from '../mail/appMail';
+import { sendMail } from '../mail/outbox';
 
 /**
  * Feedback from the team while the app is being built: saved in the database, then sent to the
@@ -40,6 +42,23 @@ export async function saveFeedback(input: FeedbackInput): Promise<{ saved: boole
     }
 
     let notified = false;
+    const html = () => brandTextEmail(input.message, { kind: 'Retour sur l’app', title: input.authorName, subtitle: `${input.authorRole} · page ${input.page}`, footer: esc(input.userAgent) });
+
+    // From the app's connected Gmail (outbox) to the developer, when e-mail is on: n8n not needed
+    const dev = developerEmails();
+    if (dev.length && await appMailReady()) {
+        try {
+            const m = await sendMail({
+                kind: 'feedback', to: dev, createdBy: input.staffId,
+                subject: `💬 Retour de ${input.authorName}${isTest ? ' (TEST)' : ''}`,
+                html: html(), text: `${input.authorName} (${input.authorRole}), page ${input.page} :\n\n${input.message}`
+            });
+            if (m.status !== 'failed') return { saved, notified: true };
+        } catch (e) {
+            console.error('[feedback] app e-mail failed, trying n8n:', e instanceof Error ? e.message : e);
+        }
+    }
+
     const hook = process.env.FEEDBACK_WEBHOOK_URL;
     if (hook) {
         try {
@@ -59,7 +78,7 @@ export async function saveFeedback(input: FeedbackInput): Promise<{ saved: boole
         const mail = await sendEmail({
             to,
             subject: `Retour de ${input.authorName} sur l’app`,
-            html: brandTextEmail(input.message, { kind: 'Retour sur l’app', title: input.authorName, subtitle: `${input.authorRole} · page ${input.page}`, footer: esc(input.userAgent) })
+            html: html()
         });
         notified = notified || mail.sent;
     }
