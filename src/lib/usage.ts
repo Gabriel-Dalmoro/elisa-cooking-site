@@ -58,18 +58,27 @@ export async function recordTime(staff: CurrentStaff, id: string, seconds: numbe
 
 export interface View { staff_id: string | null; staff_name: string | null; role: string | null; path?: string; page: string; device: string | null; started_at: string; seconds: number | null }
 
-export async function listViews(days: number): Promise<View[]> {
-    const since = new Date(Date.now() - days * 86400000).toISOString();
-    const out: View[] = [];
-    // In pages of 1 000 (the database's limit per request)
-    for (let from = 0; from < 20000; from += 1000) {
-        const { data, error } = await getSupabaseAdmin().from('page_views').select('staff_id, staff_name, role, page, device, started_at, seconds')
-            .gte('started_at', since).order('started_at', { ascending: false }).range(from, from + 999);
-        if (error) throw new Error(/page_views/.test(error.message) ? 'Lancez la migration 017 dans Supabase.' : error.message);
-        out.push(...(data as View[]));
+/** days = 0: since the very first row (« All time »). Nothing is ever deleted. */
+export const sinceIso = (days: number) => (days > 0 ? new Date(Date.now() - days * 86400000).toISOString() : '2000-01-01T00:00:00Z');
+
+/** Reads a whole table period in pages of 1 000 (the database's limit per request). */
+async function readAll<T>(table: string, columns: string, timeCol: string, days: number, max: number, extra?: (q: any) => any): Promise<{ rows: T[]; error: string | null }> {
+    const rows: T[] = [];
+    for (let from = 0; from < max; from += 1000) {
+        let q = getSupabaseAdmin().from(table).select(columns).gte(timeCol, sinceIso(days)).order(timeCol, { ascending: false }).range(from, from + 999);
+        if (extra) q = extra(q);
+        const { data, error } = await q;
+        if (error) return { rows, error: error.message };
+        rows.push(...((data || []) as T[]));
         if (!data || data.length < 1000) break;
     }
-    return out;
+    return { rows, error: null };
+}
+
+export async function listViews(days: number, max = 50000): Promise<View[]> {
+    const { rows, error } = await readAll<View>('page_views', 'staff_id, staff_name, role, page, device, started_at, seconds', 'started_at', days, max);
+    if (error) throw new Error(/page_views/.test(error) ? 'Run migration 017 in Supabase.' : error);
+    return rows;
 }
 
 // ---------------------------------------------------------------- actions and errors (migration 019)
@@ -100,19 +109,15 @@ export async function recordEvent(staff: CurrentStaff, e: Record<string, unknown
 }
 
 export async function listEvents(days: number): Promise<{ events: AppEvent[]; missing: boolean }> {
-    const since = new Date(Date.now() - days * 86400000).toISOString();
-    const { data, error } = await getSupabaseAdmin().from('app_events').select('staff_id, staff_name, kind, page, target, action, status, ms, message, device, created_at')
-        .gte('created_at', since).order('created_at', { ascending: false }).limit(5000);
+    const { rows, error } = await readAll<AppEvent>('app_events', 'staff_id, staff_name, kind, page, target, action, status, ms, message, device, created_at', 'created_at', days, 50000);
     if (error) return { events: [], missing: true };
-    return { events: data as AppEvent[], missing: false };
+    return { events: rows, missing: false };
 }
 
 export interface FeedbackRow { staff_id: string | null; author_name: string | null; page: string | null; message: string; created_at: string }
 export async function listTeamFeedback(days: number): Promise<FeedbackRow[]> {
-    const since = new Date(Date.now() - days * 86400000).toISOString();
-    const { data } = await getSupabaseAdmin().from('feedback').select('staff_id, author_name, page, message, created_at')
-        .eq('is_test', false).gte('created_at', since).order('created_at', { ascending: false }).limit(200);
-    return (data || []) as FeedbackRow[];
+    const { rows } = await readAll<FeedbackRow>('feedback', 'staff_id, author_name, page, message, created_at', 'created_at', days, 10000, q => q.eq('is_test', false));
+    return rows;
 }
 
 /** The developer accounts (DEVELOPER_EMAILS), to hide their own visits by default. */
@@ -135,4 +140,26 @@ export async function developerUserIds(): Promise<Set<string>> {
         for (const u of data?.users || []) if (u.email && list.includes(u.email.toLowerCase())) ids.add(u.id);
     } catch { /* keep going */ }
     return ids;
+}
+
+// ---------------------------------------------------------------- export (for analysis elsewhere)
+
+/** Every raw row of the period, nothing summarised: page views (with the exact path), events, feedback. */
+export async function exportData(days: number) {
+    const [views, events, feedback] = await Promise.all([
+        readAll<Record<string, unknown>>('page_views', 'id, staff_id, staff_name, role, path, page, device, started_at, seconds', 'started_at', days, 500000),
+        readAll<Record<string, unknown>>('app_events', 'id, staff_id, staff_name, kind, page, target, action, status, ms, message, device, created_at', 'created_at', days, 500000),
+        readAll<Record<string, unknown>>('feedback', 'id, staff_id, author_name, author_role, page, message, user_agent, created_at', 'created_at', days, 100000, q => q.eq('is_test', false))
+    ]);
+    return { views: views.rows, events: events.rows, feedback: feedback.rows };
+}
+
+/** RFC 4180 CSV with a UTF-8 BOM (opens cleanly in Excel / Numbers / Google Sheets). */
+export function toCsv(rows: Record<string, unknown>[], columns: string[]): string {
+    const cell = (v: unknown) => {
+        if (v == null) return '';
+        const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    return '\uFEFF' + [columns.join(','), ...rows.map(r => columns.map(c => cell(r[c])).join(','))].join('\r\n') + '\r\n';
 }
