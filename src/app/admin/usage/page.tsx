@@ -14,12 +14,12 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
     if (!isDeveloper(await getCurrentStaff())) notFound();
     const q = await searchParams;
     const d = Number(q.days);
-    const days = [7, 30, 90].includes(d) ? d : 30;
+    const days = q.days !== undefined && [7, 30, 90, 365, 0].includes(d) ? d : 30;
     // who: 'team' (everyone but you) or one person; me=1 adds your own visits
     const who = typeof q.who === 'string' && /^[\w:\- .’']{1,80}$/.test(q.who) ? q.who : 'team';
     return (
         <div className="min-h-screen bg-[#FAFAF9]">
-            <AdminPageHeader title="Usage de l’admin" meta="Développeur uniquement · personne d’autre ne voit cette page" />
+            <AdminPageHeader title="Admin usage" meta="Developer only · nobody else can see this page" />
             <UsageReport days={days} who={who} me={q.me === '1'} />
         </div>
     );

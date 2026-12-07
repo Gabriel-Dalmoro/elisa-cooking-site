@@ -3,38 +3,39 @@ import { developerUserIds, listEvents, listTeamFeedback, listViews, pageLabel, t
 import { listStaff } from '@/lib/db/staff';
 
 /**
- * The alpha test, seen from the developer's side (developer only, /admin/usage): who uses what,
- * what they did step by step, what went wrong, what they said. Filter by person; your own visits
- * are hidden unless « Avec moi » is on.
+ * The alpha test, seen from the developer's side (developer only, /admin/usage), in English: who uses
+ * what, what they did step by step, what went wrong, what they said. Filter by person; your own
+ * visits are hidden unless « Include me » is on. Page names stay in French (they're the app's names).
  */
-const fmtMin = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`);
+const fmtMin = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 const dayKey = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
 const hourOf = (iso: string) => Number(new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hour12: false }));
-const shortDay = (key: string) => new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${key}T12:00:00Z`));
-const when = (iso: string) => new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso));
-const clock = (iso: string) => new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso));
+const shortDay = (key: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${key}T12:00:00Z`));
+const when = (iso: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso));
+const clock = (iso: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso));
 const ago = (iso: string) => {
     const h = (Date.now() - Date.parse(iso)) / 3600000;
-    return h < 1 ? 'il y a moins d’une heure' : h < 24 ? `il y a ${Math.round(h)} h` : `il y a ${Math.round(h / 24)} j`;
+    return h < 1 ? 'less than 1 h ago' : h < 24 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} d ago`;
 };
 const COLORS = ['#E1567A', '#0EA5E9', '#F59E0B', '#10B981', '#8B5CF6'];
 const SESSION_GAP_MS = 30 * 60000;   // more than 30 min without anything: a new visit
 const BOUNCE_S = 10;                 // left within 10 s: opened by mistake, or not what they expected
+export const PERIODS: [number, string][] = [[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days'], [365, 'Last year'], [0, 'All time']];
 
 /** Which part of the app an API call belongs to. */
 const FEATURES: [string, string][] = [
-    ['/api/admin/leads', 'Demandes'], ['/api/booking', 'Réservation (client)'], ['/api/admin/availability', 'Disponibilités'],
+    ['/api/admin/leads', 'Demandes'], ['/api/booking', 'Client booking page'], ['/api/admin/availability', 'Disponibilités'],
     ['/api/admin/refunds', 'Remboursements'], ['/api/admin/guide', 'Guide de réchauffage'], ['/api/admin/mail', 'E-mails'],
-    ['/api/admin/invoicing', 'Facturation'], ['/api/admin/feedback', 'Message au développeur'], ['/api/admin/gift-card', 'Cartes cadeaux'],
-    ['/api/admin/preferences', 'Raccourcis'], ['/api/admin/todo', 'À faire'], ['/api/cooking-ops', 'Planning et cuisine']
+    ['/api/admin/invoicing', 'Facturation'], ['/api/admin/feedback', 'Feedback to you'], ['/api/admin/gift-card', 'Cartes cadeaux'],
+    ['/api/admin/preferences', 'Shortcuts'], ['/api/admin/todo', 'To-do card'], ['/api/cooking-ops', 'Planning / cuisine']
 ];
 const featureOf = (target: string | null) => {
     const path = (target || '').split(' ')[1] || '';
     return FEATURES.find(([p]) => path.startsWith(p))?.[1] || path.replace('/api/', '') || 'Page';
 };
 const ACTION_LABELS: Record<string, string> = {
-    confirm: 'accepter', refuse: 'refuser', release: 'libérer', paid: 'payé', lost: 'perdu', reopen: 'rouvrir', notes: 'note',
-    POST: 'créer / envoyer', PUT: 'enregistrer', PATCH: 'modifier', DELETE: 'supprimer'
+    confirm: 'accept', refuse: 'refuse', release: 'release', paid: 'mark paid', lost: 'mark lost', reopen: 'reopen', notes: 'note',
+    POST: 'create / send', PUT: 'save', PATCH: 'edit', DELETE: 'delete'
 };
 const actionOf = (e: AppEvent) => ACTION_LABELS[e.action || ''] || e.action || ACTION_LABELS[(e.target || '').split(' ')[0]] || 'action';
 
@@ -45,7 +46,7 @@ interface Visit { key: string; who: string; start: string; end: number; device: 
 export default async function UsageReport({ days, who, me }: { days: number; who: string; me: boolean }) {
     let allViews: View[] = [];
     let problem: string | null = null;
-    try { allViews = await listViews(days); } catch (e) { problem = e instanceof Error ? e.message : 'Lecture impossible'; }
+    try { allViews = await listViews(days); } catch (e) { problem = e instanceof Error ? e.message : 'Could not read the data'; }
     const [{ events: allEvents, missing: eventsMissing }, allFeedback, staff, devIds] = await Promise.all([
         listEvents(days), listTeamFeedback(days).catch(() => [] as FeedbackRow[]), listStaff().catch(() => []), developerUserIds()
     ]);
@@ -80,7 +81,7 @@ export default async function UsageReport({ days, who, me }: { days: number; who
             })),
             ...events.filter(e => keyOf(e.staff_id, e.staff_name) === key).map(e => ({
                 at: e.created_at, kind: e.kind as StepKind, device: e.device, seconds: 0,
-                text: e.kind === 'action' ? `${featureOf(e.target)} · ${actionOf(e)}` : e.kind === 'slow' ? `Lent : ${featureOf(e.target)}` : `Erreur : ${e.message || featureOf(e.target)}`,
+                text: e.kind === 'action' ? `${featureOf(e.target)} · ${actionOf(e)}` : e.kind === 'slow' ? `Slow: ${featureOf(e.target)}` : `Error: ${e.message || featureOf(e.target)}`,
                 detail: e.ms != null ? fmtMin(e.ms / 1000) : undefined
             }))
         ].sort((a, b) => a.at.localeCompare(b.at));
@@ -120,7 +121,7 @@ export default async function UsageReport({ days, who, me }: { days: number; who
     for (const e of events.filter(x => x.kind === 'error')) {
         const k = `${e.message}|${e.target}`;
         const g = errorGroups.get(k) || {
-            message: e.message || `Erreur ${e.status ?? ''}`.trim(),
+            message: e.message || `Error ${e.status ?? ''}`.trim(),
             where: [e.page ? pageLabel(e.page) : '', e.target && e.target !== 'page' ? featureOf(e.target) : ''].filter(Boolean).join(' · '),
             count: 0, last: e.created_at, people: new Set<string>(), status: e.status
         };
@@ -174,7 +175,7 @@ export default async function UsageReport({ days, who, me }: { days: number; who
     const menuPages = NAV_GROUPS.flatMap(g => g.items).map(i => ({ page: i.href.split('?')[0], label: i.label }));
     const never = menuPages.filter(m => !pages.has(m.page));
 
-    const span = Math.min(days, 30);
+    const span = days ? Math.min(days, 30) : 30;
     const dayKeys = Array.from({ length: span }, (_, i) => dayKey(new Date(Date.now() - (span - 1 - i) * 86400000).toISOString()));
     const perDay = dayKeys.map(k => ({ k, by: shown.map(([key]) => views.filter(v => dayKey(v.started_at) === k && keyOf(v.staff_id, v.staff_name) === key).length) }));
     const maxDay = Math.max(1, ...perDay.map(x => x.by.reduce((a, b) => a + b, 0)));
@@ -186,12 +187,18 @@ export default async function UsageReport({ days, who, me }: { days: number; who
         if (o.me ?? me) q.set('me', '1');
         return `/admin/usage?${q}`;
     };
+    const periodLabel = PERIODS.find(([n]) => n === days)?.[1] || `${days} days`;
+    const exportHref = (what: string, format: string) => {
+        const q = new URLSearchParams({ what, format, days: String(days), who: scope });
+        if (me) q.set('me', '1');
+        return `/api/admin/usage/export?${q}`;
+    };
     const chip = (on: boolean) => `h-8 px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 ${on ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:border-stone-300'}`;
     const card = 'rounded-3xl border border-stone-200 bg-white p-5 sm:p-6';
     const nothing = views.length === 0 && events.length === 0 && feedback.length === 0;
     const stepTone: Record<StepKind, string> = { page: 'text-stone-800', action: 'text-emerald-700', error: 'text-red-700 font-semibold', slow: 'text-amber-700' };
     const stepDot: Record<StepKind, string> = { page: 'bg-stone-300', action: 'bg-emerald-500', error: 'bg-red-500', slow: 'bg-amber-400' };
-    const teamLabel = people.filter(([k]) => !isDev(k)).map(([, n]) => n.split(/\s+/)[0]).join(' + ') || 'L’équipe';
+    const teamLabel = people.filter(([k]) => !isDev(k)).map(([, n]) => n.split(/\s+/)[0]).join(' + ') || 'The team';
 
     return (
         <div className="text-stone-800 font-sans pb-10 px-4">
@@ -199,27 +206,27 @@ export default async function UsageReport({ days, who, me }: { days: number; who
                 {/* Filters */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <nav className="flex flex-wrap gap-1.5">
-                        <a href={href({ who: 'team' })} className={chip(scope === 'team')}>{me ? 'Tout le monde' : teamLabel}</a>
+                        <a href={href({ who: 'team' })} className={chip(scope === 'team')}>{me ? 'Everyone' : teamLabel}</a>
                         {people.map(([k, n]) => (
                             <a key={k} href={href({ who: k })} className={chip(scope === k)}>
-                                <span className="w-2 h-2 rounded-full" style={{ background: colorOf(k) }} />{n}{isDev(k) ? ' (vous)' : ''}
+                                <span className="w-2 h-2 rounded-full" style={{ background: colorOf(k) }} />{n}{isDev(k) ? ' (you)' : ''}
                             </a>
                         ))}
-                        <a href={href({ me: !me, who: me && isDev(scope) ? 'team' : scope })} className={chip(me)} title="Vos propres visites, cachées par défaut">{me ? '✓ Avec moi' : '+ Avec moi'}</a>
+                        <a href={href({ me: !me, who: me && isDev(scope) ? 'team' : scope })} className={chip(me)} title="Your own visits, hidden by default">{me ? '✓ Include me' : '+ Include me'}</a>
                     </nav>
                     <nav className="flex gap-1 p-1 rounded-full bg-stone-100 self-start">
-                        {[7, 30, 90].map(n => (
-                            <a key={n} href={href({ days: n })} className={`h-8 px-4 rounded-full text-xs font-semibold flex items-center ${n === days ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'}`}>{n} jours</a>
+                        {PERIODS.map(([n, label]) => (
+                            <a key={n} href={href({ days: n })} className={`h-8 px-3 rounded-full text-xs font-semibold flex items-center ${n === days ? 'bg-white shadow-sm text-stone-900' : 'text-stone-500'}`}>{label}</a>
                         ))}
                     </nav>
                 </div>
                 <p className="text-sm text-stone-500 -mt-2">
-                    {visits.length} visites · {views.length} pages · {events.filter(e => e.kind === 'action').length} actions en {days} jours · site en ligne seulement{me ? '' : ' · sans vos visites'}
+                    {visits.length} visits · {views.length} pages · {events.filter(e => e.kind === 'action').length} actions · {periodLabel.toLowerCase()} · live site only{me ? '' : ' · without your visits'}
                 </p>
 
                 {problem && <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-3 text-sm">{problem}</div>}
-                {eventsMissing && <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-3 text-sm">Pour voir les actions et les erreurs : lancez la migration <strong>019</strong> dans Supabase.</div>}
-                {!problem && nothing && <div className={card}><p className="text-stone-600">Rien encore pour ce filtre. Les visites d’Elisa et des chefs apparaîtront ici dès qu’ils utiliseront le site en ligne.</p></div>}
+                {eventsMissing && <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-3 text-sm">To see actions and errors, run migration <strong>019</strong> in Supabase.</div>}
+                {!problem && nothing && <div className={card}><p className="text-stone-600">Nothing yet for this filter. Elisa’s and the chefs’ visits show up here as soon as they use the live site.</p></div>}
 
                 {!nothing && (
                     <>
@@ -229,14 +236,14 @@ export default async function UsageReport({ days, who, me }: { days: number; who
                                 <a key={p.key} href={href({ who: p.key })} className={`${card} block hover:border-stone-300`}>
                                     <p className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{ background: colorOf(p.key) }} /><span className="font-serif font-semibold text-xl text-stone-900">{p.name}</span></p>
                                     <dl className="mt-3 grid grid-cols-2 gap-y-1.5 text-sm">
-                                        <dt className="text-stone-500">Visites</dt><dd className="font-semibold text-right">{p.visits} <span className="font-normal text-stone-400">· {fmtMin(p.avgVisit)} en moy.</span></dd>
-                                        <dt className="text-stone-500">Jours actifs</dt><dd className="font-semibold text-right">{p.days} / {days}</dd>
-                                        <dt className="text-stone-500">Pages ouvertes</dt><dd className="font-semibold text-right">{p.views}</dd>
+                                        <dt className="text-stone-500">Visits</dt><dd className="font-semibold text-right">{p.visits} <span className="font-normal text-stone-400">· {fmtMin(p.avgVisit)} avg</span></dd>
+                                        <dt className="text-stone-500">Active days</dt><dd className="font-semibold text-right">{p.days}{days ? ` / ${days}` : ''}</dd>
+                                        <dt className="text-stone-500">Pages opened</dt><dd className="font-semibold text-right">{p.views}</dd>
                                         <dt className="text-stone-500">Actions</dt><dd className="font-semibold text-right">{p.actions}</dd>
-                                        <dt className="text-stone-500">Erreurs vues</dt><dd className={`font-semibold text-right ${p.errors ? 'text-red-600' : ''}`}>{p.errors}</dd>
-                                        <dt className="text-stone-500">Temps passé</dt><dd className="font-semibold text-right">{fmtMin(p.seconds)}</dd>
-                                        <dt className="text-stone-500">Sur téléphone</dt><dd className="font-semibold text-right">{p.phone} %</dd>
-                                        <dt className="text-stone-500">Dernière visite</dt><dd className="font-semibold text-right">{p.last ? ago(p.last) : '—'}</dd>
+                                        <dt className="text-stone-500">Errors seen</dt><dd className={`font-semibold text-right ${p.errors ? 'text-red-600' : ''}`}>{p.errors}</dd>
+                                        <dt className="text-stone-500">Time spent</dt><dd className="font-semibold text-right">{fmtMin(p.seconds)}</dd>
+                                        <dt className="text-stone-500">On phone</dt><dd className="font-semibold text-right">{p.phone} %</dd>
+                                        <dt className="text-stone-500">Last seen</dt><dd className="font-semibold text-right">{p.last ? ago(p.last) : '—'}</dd>
                                     </dl>
                                 </a>
                             ))}
@@ -244,9 +251,9 @@ export default async function UsageReport({ days, who, me }: { days: number; who
 
                         {/* What went wrong */}
                         <section className={card}>
-                            <h2 className="t-label mb-1">Ce qui a coincé</h2>
-                            <p className="t-meta mb-3">Les erreurs qu’ils ont vues (enregistrement refusé, page en panne) et les chargements lents. À corriger en premier.</p>
-                            {eventsMissing ? <p className="text-sm text-stone-500">Migration 019 à lancer.</p> : errors.length === 0 && slow.length === 0 ? <p className="text-sm text-emerald-700">Aucune erreur sur la période.</p> : (
+                            <h2 className="t-label mb-1">What went wrong</h2>
+                            <p className="t-meta mb-3">Errors they saw (a save that failed, a page that crashed) and slow loads. Fix these first.</p>
+                            {eventsMissing ? <p className="text-sm text-stone-500">Run migration 019.</p> : errors.length === 0 && slow.length === 0 ? <p className="text-sm text-emerald-700">No errors in this period.</p> : (
                                 <div className="divide-y divide-stone-100">
                                     {errors.slice(0, 25).map((g, i) => (
                                         <div key={i} className="py-2.5 grid sm:grid-cols-[1fr_auto] gap-x-4 gap-y-0.5">
@@ -259,7 +266,7 @@ export default async function UsageReport({ days, who, me }: { days: number; who
                                     ))}
                                     {slow.length > 0 && (
                                         <div className="py-2.5 text-sm text-amber-800">
-                                            {slow.length} chargement{slow.length > 1 ? 's' : ''} lent{slow.length > 1 ? 's' : ''} (plus de 4 s) : {[...new Set(slow.map(s => featureOf(s.target)))].join(', ')}.
+                                            {slow.length} slow load{slow.length > 1 ? 's' : ''} (over 4 s): {[...new Set(slow.map(s => featureOf(s.target)))].join(', ')}.
                                         </div>
                                     )}
                                 </div>
@@ -269,7 +276,7 @@ export default async function UsageReport({ days, who, me }: { days: number; who
                         {/* What they said */}
                         {feedback.length > 0 && (
                             <section className={card}>
-                                <h2 className="t-label mb-3">Ce qu’ils vous ont écrit</h2>
+                                <h2 className="t-label mb-3">What they wrote to you</h2>
                                 <ul className="space-y-3">
                                     {feedback.map((f, i) => (
                                         <li key={i} className="rounded-2xl bg-stone-50 border border-stone-100 p-3">
@@ -283,9 +290,9 @@ export default async function UsageReport({ days, who, me }: { days: number; who
 
                         {/* Visits, step by step */}
                         <section className={card}>
-                            <h2 className="t-label mb-1">Leurs dernières visites, pas à pas</h2>
-                            <p className="t-meta mb-3">Chaque page ouverte (et combien de temps), chaque action et chaque erreur, dans l’ordre. Une visite s’arrête après 30 min sans rien.</p>
-                            {visits.length === 0 ? <p className="text-sm text-stone-500">Aucune visite.</p> : (
+                            <h2 className="t-label mb-1">Latest visits, step by step</h2>
+                            <p className="t-meta mb-3">Every page opened (and for how long), every action and every error, in order. A visit ends after 30 min of nothing.</p>
+                            {visits.length === 0 ? <p className="text-sm text-stone-500">No visits.</p> : (
                                 <div className="space-y-3">
                                     {visits.slice(0, 12).map((v, i) => (
                                         <details key={i} open={i < 2} className="rounded-2xl border border-stone-200 overflow-hidden">
@@ -293,8 +300,8 @@ export default async function UsageReport({ days, who, me }: { days: number; who
                                                 <span className="w-2 h-2 rounded-full" style={{ background: colorOf(v.key) }} />
                                                 <span className="font-semibold text-stone-900">{v.who}</span>
                                                 <span className="text-sm text-stone-600">{when(v.start)}</span>
-                                                <span className="t-meta">{v.device === 'phone' ? 'téléphone' : 'ordinateur'} · {v.steps.filter(s => s.kind === 'page').length} pages · {fmtMin(v.seconds)}</span>
-                                                {v.steps.some(s => s.kind === 'error') && <span className="text-[11px] font-bold rounded-full px-2 py-0.5 bg-red-50 text-red-700 border border-red-200">erreur</span>}
+                                                <span className="t-meta">{v.device === 'phone' ? 'phone' : 'computer'} · {v.steps.filter(s => s.kind === 'page').length} pages · {fmtMin(v.seconds)}</span>
+                                                {v.steps.some(s => s.kind === 'error') && <span className="text-[11px] font-bold rounded-full px-2 py-0.5 bg-red-50 text-red-700 border border-red-200">error</span>}
                                             </summary>
                                             <ol className="px-4 pb-3 space-y-1">
                                                 {v.steps.map((s, j) => (
@@ -315,24 +322,24 @@ export default async function UsageReport({ days, who, me }: { days: number; who
                         {/* What they do + usual paths */}
                         <section className="grid lg:grid-cols-2 gap-4">
                             <div className={card}>
-                                <h2 className="t-label mb-1">Ce qu’ils font vraiment</h2>
-                                <p className="t-meta mb-3">Les actions (enregistrer, envoyer, accepter…) par partie de l’app.</p>
-                                {features.length === 0 ? <p className="text-sm text-stone-500">{eventsMissing ? 'Migration 019 à lancer.' : 'Aucune action pour l’instant.'}</p> : (
+                                <h2 className="t-label mb-1">What they actually do</h2>
+                                <p className="t-meta mb-3">Actions (save, send, accept…) by part of the app.</p>
+                                {features.length === 0 ? <p className="text-sm text-stone-500">{eventsMissing ? 'Run migration 019.' : 'No actions yet.'}</p> : (
                                     <div className="divide-y divide-stone-100">
                                         {features.map(([f, g]) => (
                                             <div key={f} className="py-2">
                                                 <p className="flex justify-between gap-3 text-sm"><span className="font-semibold text-stone-900">{f}</span><span className="tabular-nums"><strong>{g.count}</strong> <span className="text-stone-400">· {ago(g.last)}</span></span></p>
-                                                <p className="t-meta">{[...g.by.entries()].sort((a, b) => b[1] - a[1]).map(([a, n]) => `${a} ${n}×`).join(' · ')} · {fmtMin(g.ms / g.count / 1000)} en moy.</p>
+                                                <p className="t-meta">{[...g.by.entries()].sort((a, b) => b[1] - a[1]).map(([a, n]) => `${a} ${n}×`).join(' · ')} · {fmtMin(g.ms / g.count / 1000)} avg</p>
                                             </div>
                                         ))}
                                     </div>
                                 )}
                             </div>
                             <div className={card}>
-                                <h2 className="t-label mb-1">Leurs chemins habituels</h2>
-                                <p className="t-meta mb-3">Par où ils commencent, et d’une page à l’autre : de bons candidats pour un raccourci.</p>
-                                {topFirst.length > 0 && <p className="text-sm mb-3"><span className="text-stone-500">Ils commencent par : </span>{topFirst.map(([p, n]) => `${p} (${n})`).join(' · ')}</p>}
-                                {topFlows.length === 0 ? <p className="text-sm text-stone-500">Pas encore assez de visites.</p> : (
+                                <h2 className="t-label mb-1">Usual paths</h2>
+                                <p className="t-meta mb-3">Where they start, and which page they go to next: good candidates for a shortcut.</p>
+                                {topFirst.length > 0 && <p className="text-sm mb-3"><span className="text-stone-500">They start on: </span>{topFirst.map(([p, n]) => `${p} (${n})`).join(' · ')}</p>}
+                                {topFlows.length === 0 ? <p className="text-sm text-stone-500">Not enough visits yet.</p> : (
                                     <ul className="space-y-1.5">
                                         {topFlows.map(([f, n]) => <li key={f} className="flex justify-between gap-3 text-sm"><span className="text-stone-800">{f}</span><span className="tabular-nums font-semibold">{n}×</span></li>)}
                                     </ul>
@@ -342,18 +349,18 @@ export default async function UsageReport({ days, who, me }: { days: number; who
 
                         {/* Pages */}
                         <section className={card}>
-                            <h2 className="t-label mb-1">Pages, de la plus utilisée à la moins utilisée</h2>
-                            <p className="t-meta mb-3">« Quittée vite » : refermée en moins de {BOUNCE_S} s (ouverte par erreur, ou pas ce qu’ils cherchaient).</p>
+                            <h2 className="t-label mb-1">Pages, most used first</h2>
+                            <p className="t-meta mb-3">“Left fast”: closed within {BOUNCE_S} s (opened by mistake, or not what they were looking for).</p>
                             <div className="divide-y divide-stone-100">
                                 {ranked.map(([page, p]) => (
                                     <div key={page} className="py-2.5 grid grid-cols-[1fr_auto] sm:grid-cols-[14rem_1fr_auto] gap-x-4 gap-y-1 items-center">
                                         <span className="font-semibold text-stone-900 truncate">{pageLabel(page)}</span>
-                                        <span className="hidden sm:flex h-3 rounded-full overflow-hidden bg-stone-100" title={Object.entries(p.by).map(([k, n]) => `${everyone.get(k) || '—'} : ${n}`).join(' · ')}>
+                                        <span className="hidden sm:flex h-3 rounded-full overflow-hidden bg-stone-100" title={Object.entries(p.by).map(([k, n]) => `${everyone.get(k) || '—'}: ${n}`).join(' · ')}>
                                             {shown.map(([k]) => p.by[k] ? <span key={k} style={{ width: `${(p.by[k] / maxViews) * 100}%`, background: colorOf(k) }} /> : null)}
                                         </span>
                                         <span className="text-sm text-right tabular-nums">
-                                            <strong>{p.views}</strong> <span className="text-stone-400">· {p.timed ? fmtMin(p.seconds / p.timed) : '—'} en moy.</span>
-                                            {p.bounces > 0 && <span className={p.bounces / Math.max(1, p.timed) >= 0.4 ? 'text-amber-700' : 'text-stone-400'}> · {Math.round((p.bounces / Math.max(1, p.timed)) * 100)} % quittée vite</span>}
+                                            <strong>{p.views}</strong> <span className="text-stone-400">· {p.timed ? fmtMin(p.seconds / p.timed) : '—'} avg</span>
+                                            {p.bounces > 0 && <span className={p.bounces / Math.max(1, p.timed) >= 0.4 ? 'text-amber-700' : 'text-stone-400'}> · {Math.round((p.bounces / Math.max(1, p.timed)) * 100)} % left fast</span>}
                                         </span>
                                     </div>
                                 ))}
@@ -362,33 +369,48 @@ export default async function UsageReport({ days, who, me }: { days: number; who
 
                         <section className="grid lg:grid-cols-2 gap-4">
                             <div className={card}>
-                                <h2 className="t-label mb-3">Par jour</h2>
+                                <h2 className="t-label mb-3">By day</h2>
                                 <div className="flex items-end gap-1 h-36">
                                     {perDay.map(x => (
-                                        <div key={x.k} className="flex-1 h-full flex flex-col-reverse" title={`${shortDay(x.k)} : ${x.by.reduce((a, b) => a + b, 0)} pages`}>
+                                        <div key={x.k} className="flex-1 h-full flex flex-col-reverse" title={`${shortDay(x.k)} · ${x.by.reduce((a, b) => a + b, 0)} pages`}>
                                             {x.by.map((n, i) => n ? <span key={i} style={{ height: `${(n / maxDay) * 100}%`, background: colorOf(shown[i][0]) }} className="w-full" /> : null)}
                                         </div>
                                     ))}
                                 </div>
-                                <div className="flex justify-between t-meta mt-1"><span>{shortDay(dayKeys[0])}</span><span>aujourd’hui</span></div>
+                                <div className="flex justify-between t-meta mt-1"><span>{shortDay(dayKeys[0])}</span><span>today</span></div>
                             </div>
                             <div className={card}>
-                                <h2 className="t-label mb-3">Par heure de la journée</h2>
+                                <h2 className="t-label mb-3">By hour of day (Paris time)</h2>
                                 <div className="flex items-end gap-1 h-36">
-                                    {perHour.map((n, h) => <span key={h} title={`${h} h : ${n}`} className="flex-1 rounded-t bg-[#E1567A]/80" style={{ height: `${(n / maxHour) * 100}%`, minHeight: n ? 2 : 0 }} />)}
+                                    {perHour.map((n, h) => <span key={h} title={`${h}:00 · ${n}`} className="flex-1 rounded-t bg-[#E1567A]/80" style={{ height: `${(n / maxHour) * 100}%`, minHeight: n ? 2 : 0 }} />)}
                                 </div>
-                                <div className="flex justify-between t-meta mt-1"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
+                                <div className="flex justify-between t-meta mt-1"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div>
                             </div>
                         </section>
 
                         <section className={card}>
-                            <h2 className="t-label mb-2">Jamais ouvertes en {days} jours</h2>
+                            <h2 className="t-label mb-2">Never opened · {periodLabel.toLowerCase()}</h2>
                             {never.length ? (
                                 <div className="flex flex-wrap gap-2">{never.map(n => <span key={n.page} className="rounded-full bg-stone-100 text-stone-600 px-3 py-1 text-sm">{n.label}</span>)}</div>
-                            ) : <p className="text-sm text-stone-500">Toutes les pages du menu ont servi.</p>}
+                            ) : <p className="text-sm text-stone-500">Every menu page has been used.</p>}
                         </section>
                     </>
                 )}
+
+                {/* Export: the raw rows, for analysis elsewhere */}
+                <section className={card}>
+                    <h2 className="t-label mb-1">Export the data</h2>
+                    <p className="t-meta mb-3">
+                        Raw rows for the current filter ({periodLabel.toLowerCase()}, {scope === 'team' ? (me ? 'everyone' : teamLabel) : everyone.get(scope)}{me ? ', including you' : ''}).
+                        Every row has <code>person</code> and <code>is_developer</code>; times are UTC. Recording never stops and nothing is deleted.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        <a href={exportHref('all', 'json')} className="h-9 px-4 rounded-full text-sm font-semibold flex items-center bg-stone-900 text-white hover:bg-stone-800">Everything (JSON)</a>
+                        <a href={exportHref('views', 'csv')} className={chip(false) + ' h-9 text-sm'}>Page views (CSV)</a>
+                        <a href={exportHref('events', 'csv')} className={chip(false) + ' h-9 text-sm'}>Actions &amp; errors (CSV)</a>
+                        <a href={exportHref('feedback', 'csv')} className={chip(false) + ' h-9 text-sm'}>Feedback (CSV)</a>
+                    </div>
+                </section>
             </div>
         </div>
     );
