@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { useConfirm } from '@/components/admin/useConfirm';
 import { useToast } from '@/components/admin/useToast';
+import { chefColor, useStaff } from '@/components/admin/StaffContext';
 import ClientBillingPanel from '@/components/admin/invoicing/ClientBillingPanel';
 import InvoiceCard from '@/components/admin/invoicing/InvoiceCard';
 import { addDays, formatDateFr, formatEuros } from '@/lib/invoicing/logic';
@@ -89,7 +90,7 @@ export default function FacturationPage() {
         }
     };
 
-    const invoiceAction = async (invoice: Invoice, action: string, extra: { externalNumber?: string; date?: string } = {}) => {
+    const invoiceAction = async (invoice: Invoice, action: string, extra: { externalNumber?: string; date?: string; chefId?: string | null } = {}) => {
         if (action === 'cancel' && !(await confirm({
             title: `Annuler cette facture de ${invoice.clientName} ?`,
             description: `Ses ${invoice.lines.length} séance(s) redeviennent « À facturer ». Si la facture a déjà été envoyée, faites aussi un avoir.`,
@@ -102,23 +103,32 @@ export default function FacturationPage() {
             undo_paid: 'Facture remise en attente de paiement',
             undo_invoiced: 'Facture remise « À envoyer »',
             cancel: 'Facture annulée : séances remises à facturer',
-            edit: 'Numéro enregistré'
+            edit: 'Numéro enregistré',
+            set_chef: 'Facture attribuée'
         };
         await call(`/api/admin/invoicing/invoices/${encodeURIComponent(invoice.id)}`, 'PATCH', {
             action,
             ...(extra.externalNumber !== undefined ? { externalNumber: extra.externalNumber } : {}),
-            ...(extra.date ? { date: extra.date } : {})
+            ...(extra.date ? { date: extra.date } : {}),
+            ...(extra.chefId !== undefined ? { chefId: extra.chefId } : {})
         }, messages[action]);
     };
 
     const copied = (ok: boolean) => showToast(ok ? 'Récapitulatif copié' : 'Copie impossible', ok ? 'check' : 'error');
 
-    const groups = overview?.groups || [];
+    // « Split who belongs that facture »: everything can be seen for Elisa, for one chef, or for all
+    const { chefs } = useStaff();
+    const [chefFilter, setChefFilter] = useState<'all' | string>('all'); // 'all' | '' (Elisa) | chef id
+    const mine = (chefId: string | null) => chefFilter === 'all' || (chefId || '') === chefFilter;
+    const groups = (overview?.groups || [])
+        .map(g => ({ ...g, completed: mine(g.chefId) ? g.completed : [], upcoming: mine(g.chefId) ? g.upcoming : [], openInvoices: g.openInvoices.filter(i => mine(i.chefId)) }))
+        .map(g => ({ ...g, completedTotalCents: g.completed.reduce((s, x) => s + x.suggestedPriceCents, 0) }))
+        .filter(g => chefFilter === 'all' || g.completed.length || g.upcoming.length || g.openInvoices.length);
     const waiting = groups.filter(g => g.completed.length > 0);
     const late = waiting.filter(g => g.dueState === 'overdue' || g.dueState === 'due_today');
     const toInvoiceTotal = waiting.reduce((sum, g) => sum + g.completedTotalCents, 0);
     const openInvoices = groups.flatMap(g => g.openInvoices);
-    const openGroup = groups.find(g => g.clientId === openClientId) || null;
+    const openGroup = (overview?.groups || []).find(g => g.clientId === openClientId) || null;
 
     return (
         <div className="min-h-screen bg-[#FAFAF9] text-stone-800 pb-28">
@@ -150,6 +160,24 @@ export default function FacturationPage() {
                     </div>
                 )}
 
+                {chefs.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-stone-600">Factures de :</span>
+                        {([['all', 'Tous'], ['', 'Elisa'], ...chefs.map(c => [c.userId, c.displayName] as const)] as const).map(([id, label]) => (
+                            <button
+                                key={id || 'elisa'}
+                                type="button"
+                                onClick={() => setChefFilter(id)}
+                                aria-pressed={chefFilter === id}
+                                className={`h-9 px-3.5 rounded-full border text-sm font-semibold flex items-center gap-1.5 ${chefFilter === id ? 'bg-stone-900 border-stone-900 text-white' : 'bg-white border-stone-300 text-stone-700'}`}
+                            >
+                                {id !== 'all' && <span className={`w-2 h-2 rounded-full ${chefColor(chefs, id || null).dot}`} />}
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center bg-stone-100 p-1 rounded-full border border-stone-200">
                         {([['todo', 'À facturer'], ['history', 'Factures'], ['export', 'Export CSV']] as const).map(([id, label]) => (
@@ -169,14 +197,14 @@ export default function FacturationPage() {
 
                 {overview && tab === 'todo' && (
                     <TodoList
-                        overview={overview}
+                        overview={{ ...overview, groups }}
                         onOpen={setOpenClientId}
                         onTrackingStart={date => call('/api/admin/invoicing/settings', 'PUT', { trackingStart: date }, 'Date de début du suivi enregistrée')}
                         busy={busy}
                     />
                 )}
                 {overview && tab === 'history' && (
-                    <History clients={overview.allClients} busy={busy} onAction={invoiceAction} onCopied={copied} reloadKey={JSON.stringify(openInvoices.map(i => [i.id, i.status]))} />
+                    <History clients={overview.allClients} chefFilter={chefFilter} busy={busy} onAction={invoiceAction} onCopied={copied} reloadKey={JSON.stringify(openInvoices.map(i => [i.id, i.status]))} />
                 )}
                 {overview && tab === 'export' && <ExportPanel today={overview.today} />}
             </main>
@@ -312,10 +340,11 @@ function TodoList({ overview, onOpen, onTrackingStart, busy }: {
 
 // ---------------------------------------------------------------- « Factures » (history)
 
-function History({ clients, busy, onAction, onCopied, reloadKey }: {
+function History({ clients, chefFilter, busy, onAction, onCopied, reloadKey }: {
     clients: { id: string; name: string }[];
+    chefFilter: 'all' | string;
     busy: boolean;
-    onAction: (invoice: Invoice, action: string, extra?: { externalNumber?: string; date?: string }) => Promise<void>;
+    onAction: (invoice: Invoice, action: string, extra?: { externalNumber?: string; date?: string; chefId?: string | null }) => Promise<void>;
     onCopied: (ok: boolean) => void;
     reloadKey: string;
 }) {
@@ -323,7 +352,7 @@ function History({ clients, busy, onAction, onCopied, reloadKey }: {
     const [clientId, setClientId] = useState('');
     const [from, setFrom] = useState('');
     const [to, setTo] = useState('');
-    const [invoices, setInvoices] = useState<Invoice[] | null>(null);
+    const [allInvoices, setInvoices] = useState<Invoice[] | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     const query = useMemo(() => {
@@ -347,6 +376,7 @@ function History({ clients, busy, onAction, onCopied, reloadKey }: {
         return () => { cancelled = true; };
     }, [query, reloadKey]);
 
+    const invoices = chefFilter === 'all' ? allInvoices : allInvoices?.filter(i => (i.chefId || '') === chefFilter) || null;
     const total = (invoices || []).filter(i => i.status !== 'cancelled').reduce((s, i) => s + i.totalCents, 0);
 
     return (

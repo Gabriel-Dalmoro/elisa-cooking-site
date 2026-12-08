@@ -67,6 +67,7 @@ export interface Invoice {
     id: string;
     clientId: string | null;
     clientName: string;
+    chefId: string | null; // the chef the invoice belongs to (null = Elisa)
     status: InvoiceStatus;
     totalCents: number;
     lines: InvoiceLine[];
@@ -99,6 +100,7 @@ export type DueState = 'overdue' | 'due_today' | 'upcoming' | 'none';
 export interface ClientBillingGroup {
     clientId: string;
     clientName: string;
+    chefId: string | null; // the client's chef (null = Elisa)
     billing: ClientBilling;
     completed: BillableSession[]; // done, not invoiced yet
     upcoming: BillableSession[]; // booked, not done yet (can be invoiced in advance)

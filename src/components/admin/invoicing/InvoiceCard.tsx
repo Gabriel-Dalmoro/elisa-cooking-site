@@ -5,6 +5,7 @@ import { Check, CheckCircle2, Copy, FileText, RotateCcw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button';
 import { formatDateFr, formatEuros, formatPeriod, invoiceSummary } from '@/lib/invoicing/logic';
 import { INVOICE_STATUS_LABELS, type Invoice } from '@/lib/invoicing/types';
+import { chefColor, chefName, useStaff } from '@/components/admin/StaffContext';
 
 export const INVOICE_STATUS_STYLE: Record<Invoice['status'], string> = {
     draft: 'bg-amber-50 text-amber-800 border-amber-300', // À envoyer
@@ -19,7 +20,7 @@ interface Props {
     invoice: Invoice;
     busy: boolean;
     defaultOpen?: boolean;
-    onAction: (invoice: Invoice, action: string, extra?: { externalNumber?: string; date?: string }) => Promise<void>;
+    onAction: (invoice: Invoice, action: string, extra?: { externalNumber?: string; date?: string; chefId?: string | null }) => Promise<void>;
     onCopied: (ok: boolean) => void;
 }
 
@@ -31,6 +32,9 @@ export default function InvoiceCard({ invoice, busy, defaultOpen = false, onActi
     const [open, setOpen] = useState(defaultOpen);
     const [number, setNumber] = useState(invoice.externalNumber || '');
     const [date, setDate] = useState('');
+    // Whose invoice it is (Elisa or a chef): shown only once there is a team
+    const { chefs } = useStaff();
+    const hasTeam = chefs.length > 0;
     const summary = invoiceSummary({ clientName: invoice.clientName, lines: invoice.lines, notes: invoice.notes });
 
     const copy = async () => {
@@ -49,6 +53,11 @@ export default function InvoiceCard({ invoice, busy, defaultOpen = false, onActi
                     {INVOICE_STATUS_LABELS[invoice.status]}
                 </span>
                 <span className="t-card-title">{invoice.clientName}</span>
+                {hasTeam && (
+                    <span className={`text-[11px] font-semibold rounded-full border px-2 py-0.5 ${chefColor(chefs, invoice.chefId).pill}`}>
+                        {chefName(chefs, invoice.chefId)}
+                    </span>
+                )}
                 <span className="text-xs text-stone-500">
                     {invoice.lines.length} séance{invoice.lines.length > 1 ? 's' : ''} · {formatPeriod(invoice.periodStart, invoice.periodEnd)}
                 </span>
@@ -79,6 +88,21 @@ export default function InvoiceCard({ invoice, busy, defaultOpen = false, onActi
                         </div>
                         <pre className="whitespace-pre-wrap font-sans text-xs text-stone-700 bg-stone-50 border border-stone-200 rounded-xl p-3">{summary}</pre>
                     </div>
+
+                    {hasTeam && (
+                        <label className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="font-semibold text-stone-700">Facture de</span>
+                            <select
+                                value={invoice.chefId || ''}
+                                disabled={busy}
+                                onChange={e => onAction(invoice, 'set_chef', { chefId: e.target.value || null })}
+                                className="p-2 rounded-xl border border-stone-300 bg-white text-sm"
+                            >
+                                <option value="">Elisa</option>
+                                {chefs.filter(c => c.active || c.userId === invoice.chefId).map(c => <option key={c.userId} value={c.userId}>{c.displayName}</option>)}
+                            </select>
+                        </label>
+                    )}
 
                     <div className="text-xs text-stone-500 space-y-0.5">
                         <p>Regroupée le {shortDate(invoice.createdAt)}</p>

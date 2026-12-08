@@ -1,6 +1,7 @@
 import { getSupabaseAdmin } from '../supabase/admin';
 import { listClients, getClientById } from './clients';
 import { getSession, listSessions } from './sessions';
+import { getStaffMember, listStaff } from './staff';
 import { withClientCounts } from '../clientCounts';
 import { getParisDateTimeInfo } from '../dateUtils';
 import type { BookingSession, ClientProfile } from '../types/cooking-ops';
@@ -47,6 +48,7 @@ interface InvoiceRow {
     id: string;
     client_id: string | null;
     client_name: string;
+    chef_id?: string | null; // migration 021
     status: InvoiceStatus;
     total_cents: number;
     lines: unknown;
@@ -91,6 +93,7 @@ function rowToInvoice(row: InvoiceRow): Invoice {
         id: row.id,
         clientId: row.client_id,
         clientName: row.client_name,
+        chefId: row.chef_id ?? null,
         status: row.status,
         totalCents: row.total_cents,
         lines: Array.isArray(row.lines) ? (row.lines as InvoiceLine[]) : [],
@@ -243,6 +246,7 @@ export async function loadBillingOverview(now = new Date()) {
             group = {
                 clientId: client.id,
                 clientName: client.name,
+                chefId: client.chefId ?? null,
                 billing: billingMap.get(client.id) || { clientId: client.id, ...DEFAULT_CLIENT_BILLING },
                 completed: [],
                 upcoming: [],
@@ -313,6 +317,15 @@ const MAX_LABEL_LENGTH = 200;
 /** One line of text, no extra spaces. */
 const cleanLabel = (text: string) => text.replace(/\s+/g, ' ').trim();
 
+/** Whose invoice it is: the chef who cooked all its sessions, else the client's chef, else Elisa (null). */
+function chefOf(sessions: BookingSession[], client: ClientProfile): string | null {
+    const cooks = new Set(sessions.map(s => s.assignedTo ?? null));
+    if (cooks.size === 1) return [...cooks][0] ?? client.chefId ?? null;
+    return client.chefId ?? null;
+}
+
+const missing021 = (message: string) => /chef_id/.test(message);
+
 export async function createInvoice(input: {
     clientId: string;
     items: { sessionId: string; priceCents: number; label?: string }[];
@@ -352,20 +365,20 @@ export async function createInvoice(input: {
         })
         .sort((a, b) => a.date.localeCompare(b.date));
 
-    const { data: created, error } = await db()
-        .from('invoices')
-        .insert({
-            client_id: client.id,
-            client_name: client.name,
-            status: 'draft',
-            total_cents: totalOf(lines),
-            lines,
-            period_start: lines[0].date,
-            period_end: lines[lines.length - 1].date,
-            notes: (input.notes || '').trim().slice(0, 1000) || null
-        })
-        .select('*')
-        .single();
+    const row: Record<string, unknown> = {
+        client_id: client.id,
+        client_name: client.name,
+        status: 'draft',
+        total_cents: totalOf(lines),
+        lines,
+        period_start: lines[0].date,
+        period_end: lines[lines.length - 1].date,
+        notes: (input.notes || '').trim().slice(0, 1000) || null
+    };
+    const chefId = chefOf(sessions, client);
+    let { data: created, error } = await db().from('invoices').insert(chefId ? { ...row, chef_id: chefId } : row).select('*').single();
+    // Migration 021 not run yet: the invoice is made without its chef
+    if (error && chefId && missing021(error.message)) ({ data: created, error } = await db().from('invoices').insert(row).select('*').single());
     if (error) fail('Création de la facture impossible', error.message);
     const invoice = rowToInvoice(created as InvoiceRow);
 
@@ -396,7 +409,7 @@ export async function createInvoice(input: {
     return invoice;
 }
 
-export type InvoiceAction = 'mark_invoiced' | 'mark_paid' | 'undo_paid' | 'undo_invoiced' | 'cancel' | 'edit';
+export type InvoiceAction = 'mark_invoiced' | 'mark_paid' | 'undo_paid' | 'undo_invoiced' | 'cancel' | 'edit' | 'set_chef';
 
 /**
  * Status changes, each dated:
@@ -406,7 +419,7 @@ export type InvoiceAction = 'mark_invoiced' | 'mark_paid' | 'undo_paid' | 'undo_
 export async function updateInvoice(
     id: string,
     action: InvoiceAction,
-    input: { externalNumber?: string | null; date?: string | null; notes?: string | null } = {}
+    input: { externalNumber?: string | null; date?: string | null; notes?: string | null; chefId?: string | null } = {}
 ): Promise<Invoice> {
     const invoice = await getInvoice(id);
     if (!invoice) throw new Error('Facture introuvable');
@@ -421,7 +434,8 @@ export async function updateInvoice(
         undo_paid: ['paid'],
         undo_invoiced: ['invoiced'],
         cancel: ['draft', 'invoiced'],
-        edit: ['draft', 'invoiced', 'paid', 'cancelled']
+        edit: ['draft', 'invoiced', 'paid', 'cancelled'],
+        set_chef: ['draft', 'invoiced', 'paid', 'cancelled']
     };
     if (!allowed[action].includes(invoice.status)) {
         throw new Error('Cette action n’est pas possible pour une facture dans cet état. Rechargez la page.');
@@ -452,9 +466,19 @@ export async function updateInvoice(
             break;
         case 'edit':
             break;
+        case 'set_chef': {
+            const chefId = input.chefId || null;
+            if (chefId) {
+                const chef = await getStaffMember(chefId).catch(() => null);
+                if (!chef || chef.role !== 'chef') throw new Error('Chef introuvable');
+            }
+            update.chef_id = chefId;
+            break;
+        }
     }
 
     const { data, error } = await db().from('invoices').update(update).eq('id', id).select('*').single();
+    if (error && missing021(error.message)) throw new Error('Lancez la migration 021 dans Supabase pour attribuer une facture à un chef.');
     if (error) fail('Mise à jour de la facture impossible', error.message);
     if (sessions === 'free') {
         const { error: freeError } = await db().from('session_billing').delete().eq('invoice_id', id);
@@ -527,13 +551,15 @@ export async function listSkipped(clientId: string): Promise<{ sessionId: string
 export async function exportRows(from: string, to: string, now = new Date()): Promise<CsvRow[]> {
     const today = parisToday(now);
     const trackingStart = await getTrackingStart();
-    const [clients, sessions, billingMap, billedResult, invoices] = await Promise.all([
+    const [clients, sessions, billingMap, billedResult, invoices, staff] = await Promise.all([
         listClients(),
         listSessions(from, to),
         getClientBillingMap(),
         db().from('session_billing').select('*').gte('session_date', from).lte('session_date', to),
-        listInvoices()
+        listInvoices(),
+        listStaff().catch(() => [])
     ]);
+    const chefName = (id: string | null | undefined) => (id && staff.find(s => s.userId === id)?.displayName) || 'Elisa';
     if (billedResult.error) fail('Lecture du suivi des séances impossible', billedResult.error.message);
     const billed = billedResult.data as SessionBillingRow[];
     const clientById = new Map(clients.map(c => [c.id, c]));
@@ -546,6 +572,7 @@ export async function exportRows(from: string, to: string, now = new Date()): Pr
         rows.push({
             date: b.session_date,
             clientName: (b.client_id && clientById.get(b.client_id)?.name) || invoice?.clientName || '',
+            chef: chefName(invoice ? invoice.chefId : b.client_id ? clientById.get(b.client_id)?.chefId : null),
             timeSlot: b.time_slot || '',
             dishCount: b.dish_count,
             personCount: b.person_count,
@@ -568,6 +595,7 @@ export async function exportRows(from: string, to: string, now = new Date()): Pr
         rows.push({
             date: billable.date,
             clientName: client.name,
+            chef: chefName(session.assignedTo ?? client.chefId),
             timeSlot: billable.timeSlot,
             dishCount: billable.dishCount,
             personCount: billable.personCount,

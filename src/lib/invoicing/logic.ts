@@ -179,6 +179,7 @@ export function invoiceSummary(input: { clientName: string; lines: InvoiceLine[]
 export interface CsvRow {
     date: string;
     clientName: string;
+    chef: string; // who cooked / whose invoice it is
     timeSlot: string;
     dishCount: number | null;
     personCount: number | null;
@@ -207,11 +208,11 @@ const csvDate = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').rever
 
 /** Semicolon-separated with a BOM, so Excel in French opens it with accents and euros right. */
 export function toCsv(rows: CsvRow[]): string {
-    const header = ['Date séance', 'Client', 'Créneau', 'Recettes', 'Personnes', 'Libellé', 'Montant (€)', 'Statut', 'N° facture', 'Facturé le', 'Payé le'];
+    const header = ['Date séance', 'Client', 'Chef', 'Créneau', 'Recettes', 'Personnes', 'Libellé', 'Montant (€)', 'Statut', 'N° facture', 'Facturé le', 'Payé le'];
     const body = [...rows]
         .sort((a, b) => a.date.localeCompare(b.date) || a.clientName.localeCompare(b.clientName, 'fr'))
         .map(r => [
-            csvDate(r.date), r.clientName, r.timeSlot, r.dishCount, r.personCount, r.label,
+            csvDate(r.date), r.clientName, r.chef, r.timeSlot, r.dishCount, r.personCount, r.label,
             csvAmount(r.priceCents), CSV_STATUS_LABELS[r.status], r.invoiceNumber, csvDate(r.invoicedAt), csvDate(r.paidAt)
         ].map(csvCell).join(';'));
     return '﻿' + [header.join(';'), ...body].join('\r\n') + '\r\n';

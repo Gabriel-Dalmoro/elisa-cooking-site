@@ -24,7 +24,7 @@ interface Props {
     onSaveBilling: (patch: { rhythm?: BillingRhythm; plan?: BillingPlan; customPriceCents?: number | null }) => Promise<void>;
     onCreateInvoice: (items: { sessionId: string; priceCents: number; label: string }[], notes: string) => Promise<Invoice | null>;
     onSkip: (sessionIds: string[], skip: boolean) => Promise<void>;
-    onInvoiceAction: (invoice: Invoice, action: string, extra?: { externalNumber?: string; date?: string }) => Promise<void>;
+    onInvoiceAction: (invoice: Invoice, action: string, extra?: { externalNumber?: string; date?: string; chefId?: string | null }) => Promise<void>;
     onCopied: (ok: boolean) => void;
 }
 

@@ -12,7 +12,8 @@ import {
     ChevronLeft,
     ChevronRight,
     AlertTriangle,
-    CheckCircle2
+    CheckCircle2,
+    Image as ImageIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -370,7 +371,18 @@ export default function WeeklyRecipeAndVaultPage() {
 
     return (
         <div className="min-h-screen bg-[#FAFAF9] text-stone-800 pb-28 font-sans">
-            <AdminPageHeader title="Menu & recettes" />
+            <AdminPageHeader
+                title="Menu & recettes"
+                actionElement={
+                    // The menu as an image / PDF for Instagram and WhatsApp, for the week shown here
+                    <a
+                        href={`/admin/menu-visuel?offset=${weekOffset ?? 1}`}
+                        className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white border border-stone-300 hover:border-[#E1567A] text-sm font-semibold text-stone-800"
+                    >
+                        <ImageIcon className="w-4 h-4 text-[#E1567A]" /> Visuel Instagram
+                    </a>
+                }
+            />
 
             <main className="max-w-6xl mx-auto px-4 space-y-5">
 
