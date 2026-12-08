@@ -11,6 +11,7 @@ export interface PastDishOption {
     description?: string;
     weekStart: string;
     cookedWeek: string; // « Semaine du 29 septembre au 5 octobre »
+    rating?: 'love' | 'nope'; // the client's own ♥ (Mon espace)
 }
 
 interface Props {
@@ -93,6 +94,7 @@ export default function PastDishPicker({ open, onOpenChange, dishes, seasonOfPhr
                                                 <DishIcon category={dish.category} /> {dish.category}
                                             </span>
                                             <span className="block font-serif font-bold text-stone-900 text-base leading-snug mt-1">{dish.name}</span>
+                                            {dish.rating === 'love' && <span className="inline-block mt-1 text-xs font-bold text-[#A8385A] bg-rose-50 rounded-full px-2 py-0.5">♥ Votre coup de cœur</span>}
                                             {dish.description && (
                                                 <span className="block text-xs text-stone-600 mt-0.5 leading-relaxed">{dish.description}</span>
                                             )}

@@ -30,6 +30,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import ClientSpaceAccess from '@/components/admin/ClientSpaceAccess';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { useConfirm } from '@/components/admin/useConfirm';
 import { useToast } from '@/components/admin/useToast';
@@ -1137,12 +1138,13 @@ export default function ClientDirectoryPage() {
 
             {/* Create & Edit Single Client Modal */}
             <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-                <DialogContent className="sm:max-w-lg bg-white rounded-3xl p-6">
+                <DialogContent className="sm:max-w-lg bg-white rounded-3xl p-6 max-h-[90dvh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="font-serif text-xl font-bold">
                             {editingClient ? `Modifier : ${editingClient.name}` : 'Nouvelle Fiche Client'}
                         </DialogTitle>
                     </DialogHeader>
+                    {isOwner && editingClient && <ClientSpaceAccess clientId={editingClient.id} hasEmail={Boolean(editingClient.email)} />}
                     <form onSubmit={handleSaveClient} className="space-y-3.5 py-2 text-xs">
                         {/* Elisa: which chef looks after this client */}
                         {isOwner && chefs.length > 0 && (

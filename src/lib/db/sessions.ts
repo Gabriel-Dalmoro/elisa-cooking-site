@@ -89,6 +89,20 @@ function inputToRow(s: SessionInput) {
     };
 }
 
+/** One client's sessions from a date on (not the ignored ones), oldest first. */
+export async function listClientSessions(clientId: string, fromIso: string, limit = 200): Promise<BookingSession[]> {
+    const { data, error } = await getSupabaseAdmin()
+        .from('cooking_sessions')
+        .select('*')
+        .eq('client_id', clientId)
+        .eq('ignored', false)
+        .gte('date', fromIso)
+        .order('date', { ascending: true })
+        .limit(limit);
+    if (error) throw new Error(`Lecture des séances impossible : ${error.message}`);
+    return (data as SessionRow[]).map(rowToSession);
+}
+
 /** Sessions of a date range: everyone's, or only those assigned to one chef. */
 export async function listSessions(startIso: string, endIso: string, assignedTo?: string): Promise<BookingSession[]> {
     let query = getSupabaseAdmin()

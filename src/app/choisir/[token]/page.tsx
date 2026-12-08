@@ -137,6 +137,8 @@ export default function ClientMenuSelectionPage() {
                 const res = await fetch(`/api/cooking-ops/client?token=${encodeURIComponent(token)}`);
                 if (!res.ok) {
                     const data = await res.json();
+                    // The client has their own space now: this link sends them to sign in
+                    if (res.status === 403 && typeof data.signIn === 'string') { window.location.href = data.signIn; return; }
                     throw new Error(data.error || 'Lien invalide ou expiré');
                 }
                 const data = await res.json();
@@ -281,6 +283,7 @@ export default function ClientMenuSelectionPage() {
             });
 
             const data = await res.json().catch(() => ({}));
+            if (res.status === 403 && typeof data.signIn === 'string') { window.location.href = data.signIn; return; }
             if (res.status === 409 && data.alreadySubmitted) {
                 // Choices were already sent (e.g. from another phone): reload to show them
                 window.location.reload();

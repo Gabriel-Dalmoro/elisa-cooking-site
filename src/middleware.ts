@@ -61,8 +61,12 @@ function authTemporarilyUnavailable(request: NextRequest, reason: string) {
     return new NextResponse(html, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '10' } });
 }
 
+/** « Mon espace » (clients): the login is only refreshed here; each page decides who may see it. */
+const isClientSpace = (pathname: string) => pathname === '/espace' || pathname.startsWith('/espace/') || pathname.startsWith('/api/espace/');
+
 export async function middleware(request: NextRequest) {
     const { pathname } = request.nextUrl;
+    const clientSpace = isClientSpace(pathname);
     if (PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(`${p}/`))) {
         return NextResponse.next({ request });
     }
@@ -71,10 +75,13 @@ export async function middleware(request: NextRequest) {
     if (isPreviewWithoutLogin(request.headers.get('host'))) {
         return NextResponse.next({ request });
     }
+    // Missing config / Supabase trouble never blocks the client space here: its pages answer themselves
+    const passClientSpace = () => NextResponse.next({ request });
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!supabaseUrl || !supabaseKey) {
+        if (clientSpace) return passClientSpace();
         const missing = [!supabaseUrl && 'NEXT_PUBLIC_SUPABASE_URL', !supabaseKey && 'NEXT_PUBLIC_SUPABASE_ANON_KEY'].filter(Boolean);
         return failClosed(request, `missing env var(s) at build time: ${missing.join(', ')}`);
     }
@@ -104,9 +111,23 @@ export async function middleware(request: NextRequest) {
             new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), AUTH_CHECK_TIMEOUT_MS))
         ]);
         if (result === 'timeout') {
+            if (clientSpace) return response;
             return authTemporarilyUnavailable(request, `Supabase auth check took over ${AUTH_CHECK_TIMEOUT_MS / 1000}s`);
         }
         const { data: { user }, error: authError } = result;
+
+        // The client space only needed the login refreshed (cookies set on `response`)
+        if (clientSpace) return response;
+
+        // A client account (« Mon espace ») never opens the admin or its data, whatever the page
+        if (user?.app_metadata?.kind === 'client') {
+            console.warn(`[middleware] Client account kept out of ${pathname}`);
+            if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Accès refusé' }, { status: 403 });
+            const home = request.nextUrl.clone();
+            home.pathname = '/espace';
+            home.search = '';
+            return NextResponse.redirect(home);
+        }
 
         if (!user && authError && authError.name !== 'AuthSessionMissingError') {
             const reason = `${authError.name} (${authError.status ?? 'no status'}): ${authError.message}`;
@@ -129,6 +150,7 @@ export async function middleware(request: NextRequest) {
         // Role checks (owner vs assistant) happen in each API route via requireOwner()
         return response;
     } catch (error) {
+        if (clientSpace) return passClientSpace();
         return failClosed(request, error instanceof Error ? error.message : String(error));
     }
 }
@@ -138,6 +160,9 @@ export const config = {
         '/admin/:path*',
         '/welcome-villa/:path*',
         '/api/cooking-ops/:path*',
-        '/api/admin/:path*'
+        '/api/admin/:path*',
+        '/espace/:path*',
+        '/espace',
+        '/api/espace/:path*'
     ]
 };

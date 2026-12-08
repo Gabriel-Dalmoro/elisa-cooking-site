@@ -18,7 +18,7 @@ import { BRAND } from './brand/tokens';
  * Nothing is sent if N8N_SELECTION_WEBHOOK_URL is not set. A failure never blocks the client.
  */
 
-const DEFAULT_RECIPIENT = 'contactchefelisa@gmail.com';
+export const DEFAULT_RECIPIENT = 'contactchefelisa@gmail.com';
 
 const esc = (value: string) =>
     value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

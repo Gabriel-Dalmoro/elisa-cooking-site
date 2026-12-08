@@ -16,8 +16,8 @@ export function SiteFrame({ promo, navbar, footer, hasPromo, children }: {
     children: React.ReactNode;
 }) {
     const pathname = usePathname() || '';
-    // The admin and the client's booking page (one focused screen, like Calendly) have their own frame
-    if (pathname.startsWith('/admin') || pathname.startsWith('/reserver')) return <>{children}</>;
+    // The admin, the client's booking page (one focused screen, like Calendly) and « Mon espace » (an app) have their own frame
+    if (pathname.startsWith('/admin') || pathname.startsWith('/reserver') || pathname === '/espace' || pathname.startsWith('/espace/')) return <>{children}</>;
     return (
         <>
             {promo}

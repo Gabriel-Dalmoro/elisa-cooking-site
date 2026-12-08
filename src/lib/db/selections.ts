@@ -103,6 +103,18 @@ export async function getSelectionsForWeek(weekStart: string): Promise<ClientSel
     return (data as SelectionRow[]).map(rowToSelection);
 }
 
+/** All the weeks a client chose dishes for, newest first (their « Mes plats » history). */
+export async function listClientSelections(clientId: string, limit = 60): Promise<ClientSelection[]> {
+    const { data, error } = await getSupabaseAdmin()
+        .from('client_selections')
+        .select('*')
+        .eq('client_id', clientId)
+        .order('week_start', { ascending: false })
+        .limit(limit);
+    if (error) throw new Error(`Lecture des choix du client impossible : ${error.message}`);
+    return (data as SelectionRow[]).map(rowToSelection);
+}
+
 export async function getSelection(clientId: string, weekStart: string): Promise<ClientSelection | null> {
     const { data, error } = await getSupabaseAdmin()
         .from('client_selections')
