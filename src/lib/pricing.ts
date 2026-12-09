@@ -74,3 +74,17 @@ export const PRICING_CONFIG = {
     MAX_PEOPLE: 6,
     SUB_DISCOUNT: 0.15,
 };
+
+/** Groceries per portion (€), paid apart on the receipt: an estimate shown to clients. */
+export const getGroceryUnitCost = (peopleCount: number) => {
+    if (peopleCount === 1) return { min: 7.5, max: 10.0 };
+    if (peopleCount === 2) return { min: 6.0, max: 8.5 };
+    if (peopleCount === 3) return { min: 5.0, max: 7.5 };
+    return { min: 4.0, max: 6.5 }; // 4+ people
+};
+
+/** The service price of one session (before the 50 % tax credit), as the simulator works it out. */
+export function sessionPrice(tier: PricingTier, people: number, subscribed = false): number {
+    const price = tier.basePrice + Math.max(0, people - 1) * PRICING_CONFIG.EXTRA_PERSON_FEE;
+    return subscribed ? price * (1 - PRICING_CONFIG.SUB_DISCOUNT) : price;
+}

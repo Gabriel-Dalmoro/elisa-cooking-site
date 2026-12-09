@@ -7,6 +7,7 @@ import { GraduationCap, Star, Map, ChefHat, ArrowRight } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { EnBref } from "@/components/home/EnBref";
 
 const TIMELINE_NODES = [
     {
@@ -186,6 +187,9 @@ export default function AboutPage() {
                     </div>
                 </div>
             </section>
+
+            {/* Key facts in plain sentences (people skim them, AI tools quote them) */}
+            <EnBref className="bg-stone-50" />
 
             {/* 4. Final CTA */}
             <section className="py-24 container mx-auto px-4">

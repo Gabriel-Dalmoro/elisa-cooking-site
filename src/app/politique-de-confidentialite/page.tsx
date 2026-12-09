@@ -1,11 +1,13 @@
 import React from "react";
 import { MoveLeft, ShieldAlert, Database, Cookie, UserCheck } from "lucide-react";
 import Link from "next/link";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata = {
-    title: "Politique de Confidentialité | Elisa Batch Cooking",
-    description: "Politique de confidentialité et protection des données personnelles (RGPD).",
-};
+export const metadata = pageMetadata({
+    title: "Politique de confidentialité",
+    description: "Politique de confidentialité et protection des données personnelles (RGPD) du site Elisa Batch Cooking.",
+    path: "/politique-de-confidentialite",
+});
 
 export default function PolitiqueConfidentialitePage() {
     return (

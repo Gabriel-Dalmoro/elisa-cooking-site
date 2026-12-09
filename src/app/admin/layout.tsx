@@ -8,6 +8,11 @@ import { bookingLive, mailLive } from '@/lib/features';
 import UsageTracker from '@/components/admin/UsageTracker';
 import { isDeveloper, shouldTrack } from '@/lib/usage';
 
+import { NO_INDEX } from '@/lib/seo';
+
+// The admin never shows in search results
+export const metadata = NO_INDEX;
+
 // Who is signed in changes per request
 export const dynamic = 'force-dynamic';
 

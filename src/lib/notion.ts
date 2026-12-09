@@ -18,10 +18,25 @@ export interface Post {
     slug: string;
     date: string;
     coverImage: string;
+    /** The image's own address (Notion's file links expire after about an hour: see stableCover) */
+    coverSource?: string;
     excerpt: string;
     author: Author;
     readingTime: number;
     blocks?: any[];
+}
+
+const FALLBACK_COVER = "/images/blog-hero.jpg";
+
+/**
+ * Notion's file links stop working about an hour after they are fetched, which breaks share previews,
+ * Google Images and the article's structured data. Those covers are served from /blog/<slug>/cover instead,
+ * which always fetches a fresh link. Outside links (Unsplash…) don't expire and stay as they are.
+ */
+function stableCover(slug: string, source: string | undefined): { coverImage: string; coverSource?: string } {
+    if (!source) return { coverImage: FALLBACK_COVER };
+    const isNotionFile = /amazonaws\.com|notion-static\.com|notion\.so/.test(source);
+    return isNotionFile ? { coverImage: `/blog/${slug}/cover`, coverSource: source } : { coverImage: source, coverSource: source };
 }
 
 // Mock data for development fallback
@@ -260,7 +275,7 @@ export async function getPosts(): Promise<Post[]> {
                 title,
                 slug,
                 date,
-                coverImage: coverImage || "/images/hero-bg.jpg",
+                ...stableCover(slug, coverImage),
                 excerpt,
                 author,
                 readingTime,
@@ -391,7 +406,7 @@ export async function getPostBySlug(slug: string): Promise<Post | null> {
             title: titleProp?.title?.[0]?.plain_text || "Untitled",
             slug: slug,
             date: dateProp?.date?.start || page.created_time,
-            coverImage: coverImage || "/images/hero-bg.jpg",
+            ...stableCover(slug, coverImage),
             excerpt: excerptProp?.rich_text?.[0]?.plain_text || "",
             author,
             readingTime,

@@ -52,11 +52,16 @@ export function Footer() {
                         <nav className="flex flex-col gap-3">
                             <Link href="/" className="hover:text-brand-rose transition-colors">Accueil</Link>
                             <Link href="/menu" className="hover:text-brand-rose transition-colors">Le Menu</Link>
-                            <Link href="/simulateur" className="hover:text-brand-rose transition-colors">Tarifs</Link>
+                            <Link href="/tarifs" className="hover:text-brand-rose transition-colors">Tarifs</Link>
+                            <Link href="/simulateur" className="hover:text-brand-rose transition-colors">Simulateur</Link>
+                            <Link href="/faq" className="hover:text-brand-rose transition-colors">Questions fréquentes</Link>
                             <Link href="/carte-cadeau" className="hover:text-brand-rose transition-colors">Bons Cadeaux</Link>
                             <Link href="/credit-impot" className="hover:text-brand-rose transition-colors">Crédit d'impôt</Link>
                             <Link href="/a-propos" className="hover:text-brand-rose transition-colors">À propos</Link>
+                            <Link href="/avis" className="hover:text-brand-rose transition-colors">Avis clients</Link>
+                            <Link href="/blog" className="hover:text-brand-rose transition-colors">Le blog</Link>
                             <Link href="/contact" className="hover:text-brand-rose transition-colors">Contact</Link>
+                            <Link href="/en" hrefLang="en" className="hover:text-brand-rose transition-colors">English</Link>
                         </nav>
                     </div>
 

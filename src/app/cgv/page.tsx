@@ -1,11 +1,13 @@
 import React from "react";
 import { MoveLeft, AlertCircle, ShieldCheck, Scale, CreditCard, CalendarClock, Euro, RefreshCcw, Gift } from "lucide-react";
 import Link from "next/link";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata = {
-    title: "Conditions Générales de Vente | Elisa Batch Cooking",
-    description: "Conditions Générales de Vente et d'Utilisation des services Elisa Batch Cooking.",
-};
+export const metadata = pageMetadata({
+    title: "Conditions générales de vente",
+    description: "Conditions générales de vente d'Elisa Batch Cooking : tarifs, abonnement, courses, avance immédiate, annulation et bons cadeaux.",
+    path: "/cgv",
+});
 
 export default function CGVPage() {
     return (

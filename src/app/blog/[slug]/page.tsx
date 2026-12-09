@@ -7,46 +7,22 @@ import * as motion from "framer-motion/client";
 import { BlockRenderer } from "@/components/blog/BlockRenderer";
 import { ShareButton } from "@/components/blog/ShareButton";
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { pageMetadata, NO_INDEX, ID, breadcrumbSchema } from "@/lib/seo";
+import { BUSINESS, SITE_URL } from "@/lib/site";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
     const { slug } = await params;
     const post = await getPostBySlug(slug);
 
     if (!post) {
-        return {
-            title: "Article introuvable | Blog Chef Elisa",
-        };
+        return { title: "Article introuvable", ...NO_INDEX };
     }
 
-    const title = `${post.title} | Blog Chef Elisa`;
-    const description = post.excerpt || `Découvrez l'article "${post.title}" sur le blog de Chef Elisa Batch Cooking.`;
-    const authorName = post.author?.name || "Chef Elisa";
-
+    const description = post.excerpt || `« ${post.title} », un article du Carnet d'Elisa, cheffe à domicile à Annecy.`;
     return {
-        title,
-        description,
-        authors: [{ name: authorName }],
-        openGraph: {
-            title,
-            description,
-            type: "article",
-            publishedTime: post.date,
-            authors: [authorName],
-            images: [
-                {
-                    url: post.coverImage,
-                    width: 1200,
-                    height: 630,
-                    alt: post.title,
-                },
-            ],
-        },
-        twitter: {
-            card: "summary_large_image",
-            title,
-            description,
-            images: [post.coverImage],
-        },
+        ...pageMetadata({ title: post.title, description, path: `/blog/${post.slug}`, image: post.coverImage, type: "article" }),
+        authors: [{ name: post.author?.name || BUSINESS.chef }],
     };
 }
 
@@ -63,38 +39,37 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
         );
     }
 
-    const authorName = post.author?.name || "Chef Elisa";
+    const authorName = post.author?.name || BUSINESS.chef;
     const authorAvatar = post.author?.avatar || "/images/logo.jpg";
     const readingTime = post.readingTime || 5;
 
+    const url = `${SITE_URL}/blog/${post.slug}`;
     const jsonLd = {
         "@context": "https://schema.org",
         "@type": "BlogPosting",
+        "@id": `${url}#article`,
         "headline": post.title,
-        "image": [post.coverImage],
+        "url": url,
+        "mainEntityOfPage": url,
+        "image": [post.coverImage.startsWith("/") ? `${SITE_URL}${post.coverImage}` : post.coverImage],
         "datePublished": post.date,
-        "author": {
-            "@type": "Person",
-            "name": authorName
-        },
-        "publisher": {
-            "@type": "Organization",
-            "name": "Chef Elisa Batch Cooking",
-            "logo": {
-                "@type": "ImageObject",
-                "url": "https://www.elisabatchcooking.com/images/logo.jpg"
-            }
-        },
-        "description": post.excerpt || post.title
+        "inLanguage": "fr-FR",
+        // The article's real author (from Notion); Elisa's business publishes it
+        "author": authorName === BUSINESS.chef ? { "@id": ID.person } : { "@type": "Person", "name": authorName },
+        "publisher": { "@id": ID.business },
+        "description": post.excerpt || post.title,
     };
+    const breadcrumbs = breadcrumbSchema([
+        { name: "Accueil", path: "/" },
+        { name: "Le Carnet d'Elisa", path: "/blog" },
+        { name: post.title, path: `/blog/${post.slug}` },
+    ]);
 
     return (
         <main className="min-h-screen bg-stone-50 pb-20">
             {/* Structured Data for SEO */}
-            <script
-                type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-            />
+            <JsonLd data={jsonLd} />
+            <JsonLd data={breadcrumbs} />
 
             {/* Post Hero */}
             <header className="relative h-[60vh] min-h-[500px] flex items-end overflow-hidden">

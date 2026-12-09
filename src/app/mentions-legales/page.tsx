@@ -1,11 +1,13 @@
 import React from "react";
 import { MoveLeft, Scale, MapPin, Mail, Phone, Globe } from "lucide-react";
 import Link from "next/link";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata = {
-    title: "Mentions Légales | Elisa Batch Cooking",
-    description: "Mentions légales du site internet Elisa Batch Cooking, Service à la Personne.",
-};
+export const metadata = pageMetadata({
+    title: "Mentions légales",
+    description: "Mentions légales du site Elisa Batch Cooking : éditrice Elisa Curtelin, SIRET 95318342300011, déclaration Service à la Personne n° 953183423.",
+    path: "/mentions-legales",
+});
 
 export default function MentionsLegalesPage() {
     return (

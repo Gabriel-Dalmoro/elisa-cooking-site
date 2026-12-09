@@ -6,6 +6,15 @@ const nextConfig: NextConfig = {
     '/api/admin/refunds/**': ['./public/fonts/**/*'],
     '/api/admin/guide/**': ['./public/fonts/**/*']
   },
+  // One-off documents shared by link (proposals, partner prices, a client's gift card): reachable,
+  // but never in search results
+  async headers() {
+    const privateFiles = ['proposal.html', 'menu-proposal.html', 'tarifs-airbnb.html', 'business-card.html', 'bon-cadeau-violette.html'];
+    return privateFiles.map(file => ({
+      source: `/${file}`,
+      headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+    }));
+  },
   images: {
     remotePatterns: [
       {

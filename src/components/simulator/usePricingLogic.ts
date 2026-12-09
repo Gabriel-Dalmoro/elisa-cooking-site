@@ -1,18 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
-import { PRICING_CONFIG } from "@/lib/pricing";
+import { PRICING_CONFIG, getGroceryUnitCost } from "@/lib/pricing";
 
 // Prices live in lib/pricing (plain module: the server reads them too, for the chefs' pay)
 export { PRICING_CONFIG } from "@/lib/pricing";
 export type { TimeSavings, PricingTier } from "@/lib/pricing";
-
-export const getGroceryUnitCost = (peopleCount: number) => {
-    if (peopleCount === 1) return { min: 7.5, max: 10.0 };
-    if (peopleCount === 2) return { min: 6.0, max: 8.5 };
-    if (peopleCount === 3) return { min: 5.0, max: 7.5 };
-    return { min: 4.0, max: 6.5 }; // 4+ people
-};
+export { getGroceryUnitCost } from "@/lib/pricing";
 
 export function usePricingCalculation(
     tierId: string,

@@ -3,6 +3,13 @@ import Image from "next/image";
 import { BlogList } from "@/components/blog/BlogList";
 import { getPosts } from "@/lib/notion";
 import * as motion from "framer-motion/client";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
+    title: "Le Carnet d'Elisa : blog cuisine et batch cooking",
+    description: "Recettes de saison, conseils de batch cooking et coulisses d'Elisa Batch Cooking, cheffe à domicile à Annecy.",
+    path: "/blog",
+});
 
 export default async function BlogPage() {
     const posts = await getPosts();

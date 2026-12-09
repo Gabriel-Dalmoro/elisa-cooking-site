@@ -3,7 +3,9 @@
 
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
 import { Star, Quote, ArrowLeft, ArrowRight } from "lucide-react";
+import { BUSINESS } from "@/lib/site";
 
 interface Testimonial {
     id: string;
@@ -145,6 +147,14 @@ export function TestimonialsSection({ testimonials = [] }: TestimonialsSectionPr
                         <ArrowRight className="w-5 h-5" />
                     </button>
                 </div>
+
+                {/* All the reviews, readable in one place (the carousel shows one at a time) */}
+                <p className="mt-6 text-sm text-stone-600 text-center">
+                    <strong className="text-stone-900">{BUSINESS.googleRating.value}/5 sur Google</strong> ({BUSINESS.googleRating.count} avis) ·{" "}
+                    <Link href="/avis" className="font-bold text-brand-rose underline-offset-2 hover:underline">
+                        Lire tous les avis
+                    </Link>
+                </p>
             </div>
         </section>
     );

@@ -9,6 +9,9 @@ import { Suspense } from "react";
 import { getSiteConfig } from "@/lib/googleSheets";
 import { Analytics } from "@vercel/analytics/react";
 import { MicrosoftClarity } from "@/components/analytics/MicrosoftClarity";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { siteGraph } from "@/lib/seo";
+import { SITE_URL, BUSINESS_DESCRIPTION } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -30,14 +33,17 @@ const fontSerif = Playfair_Display({
   subsets: ["latin"],
 });
 
+// Defaults only: each public page sets its own title, description, canonical and share preview
+// (lib/seo pageMetadata). No canonical here, or every page would inherit the home page's.
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "Elisa Batch Cooking | Cheffe à Domicile & Batch Cooking à Annecy",
+    default: "Elisa Batch Cooking | Cheffe à domicile & batch cooking à Annecy",
     template: "%s | Elisa Batch Cooking"
   },
-  description: "Simplifiez votre quotidien avec Elisa, votre cheffe à domicile à Annecy. Batch Cooking : des plats sains, frais et faits maison pour toute la semaine. Avance immédiate active : vous ne payez que 50 %.",
-  keywords: ["batch cooking annecy", "chef à domicile annecy", "repas préparés", "cuisine saine", "service à la personne annecy", "elisa batch cooking"],
-  authors: [{ name: "Elisa Batch Cooking" }],
+  description: BUSINESS_DESCRIPTION,
+  applicationName: "Elisa Batch Cooking",
+  authors: [{ name: "Elisa Curtelin", url: `${SITE_URL}/a-propos` }],
   creator: "Elisa Batch Cooking",
   icons: {
     icon: "/icon.png",
@@ -47,29 +53,11 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "fr_FR",
-    url: "https://elisabatchcooking.com",
-    title: "Elisa Batch Cooking | Cheffe à Domicile à Annecy - Repas Sains",
-    description: "Gagnez du temps : une semaine de repas sains et faits maison, cuisinés directement chez vous à Annecy. Service déclaré SAP : avance immédiate, vous ne payez que 50 %.",
     siteName: "Elisa Batch Cooking",
-    images: [
-      {
-        url: "/images/og-image.png",
-        width: 1200,
-        height: 630,
-        alt: "Elisa Batch Cooking - Votre Cheffe à Domicile à Annecy",
-      },
-    ],
+    images: [{ url: "/images/og-image.png", width: 1200, height: 630, alt: "Elisa Batch Cooking, cheffe à domicile à Annecy" }],
   },
-  twitter: {
-    card: "summary_large_image",
-    title: "Elisa Batch Cooking | Votre Cheffe à Domicile à Annecy",
-    description: "Des repas sains et faits maison pour toute la semaine, préparés chez vous par Elisa.",
-    images: ["/images/og-image.png"],
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
+  twitter: { card: "summary_large_image", images: ["/images/og-image.png"] },
+  robots: { index: true, follow: true },
 };
 
 export default async function RootLayout({
@@ -83,49 +71,7 @@ export default async function RootLayout({
   return (
     <html lang="fr" className="scroll-smooth">
       <head>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "Service",
-              "name": "Elisa Batch Cooking",
-              "image": [
-                "https://elisabatchcooking.com/images/hero-food.png",
-                "https://elisabatchcooking.com/images/og-image.png"
-              ],
-              "serviceType": "Batch Cooking & Chef à domicile",
-              "provider": {
-                "@type": "LocalBusiness",
-                "name": "Elisa Batch Cooking",
-                "image": "https://elisabatchcooking.com/images/logo.jpg",
-                "telephone": "+33769420075",
-                "priceRange": "€€",
-                "address": {
-                  "@type": "PostalAddress",
-                  "addressLocality": "Annecy",
-                  "addressRegion": "Haute-Savoie",
-                  "postalCode": "74000",
-                  "addressCountry": "FR"
-                },
-                "geo": {
-                  "@type": "GeoCoordinates",
-                  "latitude": 45.8992,
-                  "longitude": 6.1294
-                },
-                "sameAs": [
-                  "https://www.instagram.com/elisabatchcooking/",
-                  "https://wa.me/33769420075"
-                ]
-              },
-              "areaServed": {
-                "@type": "City",
-                "name": "Annecy"
-              },
-              "description": "Service de Batch Cooking et Chef à domicile à Annecy. Repas sains et faits maison préparés chez vous. Agrément Service à la Personne."
-            })
-          }}
-        />
+        <JsonLd data={siteGraph()} />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${fontHandwriting.variable} ${fontSerif.variable} antialiased selection:bg-brand-rose/20 ${hasPromo ? 'has-promo' : ''}`}

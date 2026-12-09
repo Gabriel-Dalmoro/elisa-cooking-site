@@ -3,6 +3,15 @@ import { WeeklyDish, WeeklyMenuData } from '@/lib/types/cooking-ops';
 import { ChefHat, Calendar, Utensils, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { RecipeCard } from '@/components/menu/RecipeCard';
+import { pageMetadata, ID } from '@/lib/seo';
+import { JsonLd } from '@/components/seo/JsonLd';
+import { SITE_URL } from '@/lib/site';
+
+export const metadata = pageMetadata({
+    title: 'Menu de la semaine : plats maison de saison à Annecy',
+    description: "La carte de la semaine d'Elisa Batch Cooking : plats viande, poisson, végétariens et végans, cuisinés chez vous à Annecy avec des produits frais, locaux et de saison.",
+    path: '/menu',
+});
 
 // Refreshed every 5 minutes: a menu Elisa publishes in the admin shows up here on its own
 export const revalidate = 300;
@@ -50,8 +59,28 @@ export default async function MenuPage() {
         );
     }
 
+    // The week's dishes as a schema.org Menu: AI tools can then say what Elisa actually cooks
+    const menuSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'Menu',
+        name: `La carte de la semaine — ${menu.weekLabel}`,
+        url: `${SITE_URL}/menu`,
+        inLanguage: 'fr-FR',
+        provider: { '@id': ID.business },
+        hasMenuSection: groupByCategory(menu.recipes).map(group => ({
+            '@type': 'MenuSection',
+            name: group.category,
+            hasMenuItem: group.dishes.map(dish => ({
+                '@type': 'MenuItem',
+                name: dish.name,
+                ...(dish.description ? { description: dish.description } : {}),
+            })),
+        })),
+    };
+
     return (
         <main className="min-h-screen bg-stone-50 py-16 md:py-24 relative overflow-hidden">
+            <JsonLd data={menuSchema} />
             {/* Background elements */}
             <div className="absolute top-0 right-0 w-1/3 h-1/3 bg-brand-rose/5 blur-[120px] rounded-full -mr-20 -mt-20 -z-10" />
             <div className="absolute bottom-0 left-0 w-1/4 h-1/4 bg-brand-gold/5 blur-[100px] rounded-full -ml-20 -mb-20 -z-10" />
