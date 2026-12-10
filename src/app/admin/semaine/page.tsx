@@ -26,7 +26,9 @@ import {
     Repeat,
     StickyNote,
     Gift,
-    Wallet
+    Wallet,
+    CalendarDays,
+    CalendarRange
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -41,6 +43,7 @@ import { allergyOptions } from '@/lib/allergies';
 import CustomAllergyInput from '@/components/CustomAllergyInput';
 import { chefColor, chefName, useStaff } from '@/components/admin/StaffContext';
 import { chosenVersion } from '@/lib/diets';
+import MonthPlanning from '@/components/admin/MonthPlanning';
 
 const SLOTS: ('Matin' | 'Après-midi')[] = ['Matin', 'Après-midi'];
 
@@ -101,10 +104,24 @@ export default function WeeklyOpsAdminDashboard() {
     const activeChefs = chefs.filter(c => c.active);
     // Elisa opens on her own planning; « Tous » and each chef are one tap away
     const [chefFilter, setChefFilter] = useState<string>('elisa'); // 'all' | 'elisa' | chef id
+    // Week (the working view) or month (to look ahead). The last one used is remembered on this device.
+    const [view, setView] = useState<'semaine' | 'mois'>('semaine');
     useEffect(() => {
-        const fromUrl = new URLSearchParams(window.location.search).get('chef');
+        const params = new URLSearchParams(window.location.search);
+        const fromUrl = params.get('chef');
         if (fromUrl) setChefFilter(fromUrl);
+        let saved: string | null = null;
+        try { saved = localStorage.getItem('planning-view'); } catch { /* private mode */ }
+        if (params.get('vue') === 'mois' || params.has('mois') || (saved === 'mois' && params.get('vue') !== 'semaine')) setView('mois');
     }, []);
+    const switchView = (next: 'semaine' | 'mois') => {
+        setView(next);
+        try { localStorage.setItem('planning-view', next); } catch { /* private mode */ }
+        const url = new URL(window.location.href);
+        url.searchParams.set('vue', next);
+        if (next === 'semaine') url.searchParams.delete('mois');
+        window.history.replaceState(null, '', url.toString());
+    };
     // scope: a recurring session moves alone ('one') or with every following week ('following', Elisa only)
     const [moveDraft, setMoveDraft] = useState<{ dateIso: string; timeSlot: 'Matin' | 'Après-midi'; scope: 'one' | 'following' } | null>(null);
     const [isUpdatingSession, setIsUpdatingSession] = useState(false);
@@ -696,6 +713,25 @@ export default function WeeklyOpsAdminDashboard() {
             {/* Main Content Area */}
             <main className="max-w-6xl mx-auto px-4 space-y-6">
 
+                {/* Week or month: two big, plain buttons */}
+                <div className="flex justify-center sm:justify-start">
+                    <div className="inline-flex bg-stone-100 border border-stone-200 rounded-full p-1" role="tablist" aria-label="Affichage du planning">
+                        {([['semaine', 'Semaine', CalendarRange], ['mois', 'Mois', CalendarDays]] as const).map(([id, label, Icon]) => (
+                            <button
+                                key={id}
+                                type="button"
+                                role="tab"
+                                aria-selected={view === id}
+                                onClick={() => switchView(id)}
+                                className={`flex items-center gap-1.5 rounded-full px-5 py-2 text-sm font-semibold cursor-pointer transition-colors ${view === id ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-800'}`}
+                            >
+                                <Icon className={`w-4 h-4 ${view === id ? 'text-[#E1567A]' : ''}`} /> {label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {view === 'semaine' && (<>
                 {/* Clean Hero Date, Stepper, Sync & Stats Card */}
                 <div className="bg-white rounded-3xl p-5 sm:p-6 border border-stone-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex flex-wrap items-center gap-3">
@@ -751,6 +787,8 @@ export default function WeeklyOpsAdminDashboard() {
 
                 </div>
 
+                </>)}
+
                 {/* Elisa: everyone's sessions, or one chef's planning */}
                 {isOwner && activeChefs.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -773,6 +811,15 @@ export default function WeeklyOpsAdminDashboard() {
                     </div>
                 )}
 
+                {view === 'mois' ? (
+                    <MonthPlanning
+                        chefFilter={isOwner ? chefFilter : 'all'}
+                        syncGoogle={syncsGoogle(chefFilter)}
+                        syncedRecently={syncedRecently}
+                        rememberSync={rememberSync}
+                        onOpenWeek={offset => { setWeekOffset(offset); switchView('semaine'); window.scrollTo({ top: 0 }); }}
+                    />
+                ) : (<>
                 {weekMenu && (
                     <div className="flex flex-wrap items-center gap-2 text-xs px-1">
                         <span className="font-semibold text-stone-600">Menu de cette semaine :</span>
@@ -1158,6 +1205,7 @@ export default function WeeklyOpsAdminDashboard() {
                         </div>
                     </div>
                 )}
+                </>)}
             </main>
 
             {confirmDialog}

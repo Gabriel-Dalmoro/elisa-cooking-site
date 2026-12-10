@@ -263,3 +263,56 @@ export const SEASON_OF_PHRASE: Record<Season, string> = {
     automne: 'de l’automne',
     hiver: 'de l’hiver'
 };
+
+export interface MonthGrid {
+    year: number;
+    month: number; // 1-12
+    label: string; // « décembre 2026 »
+    startIso: string; // Monday of the first row
+    endIso: string; // Sunday of the last row
+    weeks: { mondayIso: string; days: { isoDate: string; dayNumber: number; inMonth: boolean; isWeekend: boolean }[] }[];
+}
+
+/** Today's month in Paris as "YYYY-MM". */
+export function currentMonthKey(): string {
+    return getParisDateTimeInfo(new Date()).isoDate.slice(0, 7);
+}
+
+/** "YYYY-MM" moved by n months. */
+export function shiftMonthKey(key: string, n: number): string {
+    const [y, m] = key.split('-').map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + n, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+export function isMonthKey(value: string | null | undefined): value is string {
+    return Boolean(value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value));
+}
+
+/**
+ * A French calendar month: whole weeks, Monday on the left (lun → dim),
+ * starting on the Monday on or before the 1st and ending on the Sunday on or after the last day.
+ */
+export function getMonthGrid(key: string): MonthGrid {
+    const [year, month] = key.split('-').map(Number);
+    const iso = (d: Date) => d.toISOString().slice(0, 10);
+    const first = new Date(Date.UTC(year, month - 1, 1));
+    const last = new Date(Date.UTC(year, month, 0));
+    const start = new Date(first);
+    start.setUTCDate(first.getUTCDate() - ((first.getUTCDay() + 6) % 7));
+    const end = new Date(last);
+    end.setUTCDate(last.getUTCDate() + ((7 - last.getUTCDay()) % 7));
+
+    const weeks: MonthGrid['weeks'] = [];
+    for (const d = new Date(start); d <= end; ) {
+        const days: MonthGrid['weeks'][number]['days'] = [];
+        const mondayIso = iso(d);
+        for (let i = 0; i < 7; i++) {
+            days.push({ isoDate: iso(d), dayNumber: d.getUTCDate(), inMonth: d.getUTCMonth() === month - 1, isWeekend: i >= 5 });
+            d.setUTCDate(d.getUTCDate() + 1);
+        }
+        weeks.push({ mondayIso, days });
+    }
+    const label = first.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    return { year, month, label, startIso: iso(start), endIso: iso(end), weeks };
+}

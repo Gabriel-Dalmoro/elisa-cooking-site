@@ -1,5 +1,5 @@
-import { BookingSession, ClientProfile, ClientSelection, SlotSessionStatus } from './types/cooking-ops';
-import { getWeekBounds } from './dateUtils';
+import { arrivalTimeOf, BookingSession, ClientProfile, ClientSelection, SlotSessionStatus } from './types/cooking-ops';
+import { getMonthGrid, getWeekBounds } from './dateUtils';
 import { listClients } from './db/clients';
 import { getMenu } from './db/menus';
 import { getSelectionsForWeek } from './db/selections';
@@ -161,4 +161,59 @@ export async function syncWeekFromCalendar(offsetWeeks: number) {
         validBookingsCount: result.validBookingsCount,
         ignoredBlocksCount: result.ignoredBlocksCount
     };
+}
+
+export interface MonthSession {
+    id: string;
+    dateIso: string;
+    timeSlot: BookingSession['timeSlot'];
+    arrivalTime: string | null;
+    clientName: string;
+    assignedTo: string | null;
+    recurring: boolean;
+    chosen: boolean; // the client sent their dishes for that week
+}
+
+/**
+ * Every session shown on a month grid (whole weeks, Monday first), light enough for a quick look.
+ * Elisa's Google weeks are re-read first when asked (`syncWeekOffsets`); a chef never syncs.
+ */
+export async function loadMonthOverview(monthKey: string, chefId?: string, syncWeekOffsets: number[] = []) {
+    const grid = getMonthGrid(monthKey);
+    const allClients = await listClients();
+    try {
+        await ensureSeriesSessions(grid.endIso, allClients);
+    } catch (error) {
+        console.warn('Recurring sessions unavailable:', error instanceof Error ? error.message : error);
+    }
+
+    const syncErrors: string[] = [];
+    for (const offset of syncWeekOffsets) {
+        const sync = await syncWeekFromCalendar(offset).catch(e => ({ ok: false as const, error: e instanceof Error ? e.message : 'Erreur' }));
+        if (!sync.ok) syncErrors.push(sync.error);
+    }
+
+    const [sessions, ...weekSelections] = await Promise.all([
+        listSessions(grid.startIso, grid.endIso, chefId),
+        ...grid.weeks.map(w => getSelectionsForWeek(w.mondayIso))
+    ]);
+    const chosen = new Set<string>();
+    const mondayOf = new Map(grid.weeks.flatMap(w => w.days.map(d => [d.isoDate, w.mondayIso] as const)));
+    grid.weeks.forEach((w, i) => {
+        for (const s of weekSelections[i]) {
+            if (s.selectedDishIds.length > 0 || s.customDish) chosen.add(`${s.clientId}|${w.mondayIso}`);
+        }
+    });
+
+    const monthSessions: MonthSession[] = sessions.map(s => ({
+        id: s.id,
+        dateIso: s.dateIso,
+        timeSlot: s.timeSlot,
+        arrivalTime: arrivalTimeOf(s),
+        clientName: s.clientName,
+        assignedTo: s.assignedTo ?? null,
+        recurring: Boolean(s.seriesId),
+        chosen: Boolean(s.clientId) && chosen.has(`${s.clientId}|${mondayOf.get(s.dateIso)}`)
+    }));
+    return { month: monthKey, sessions: monthSessions, syncError: syncErrors[0] || null };
 }
