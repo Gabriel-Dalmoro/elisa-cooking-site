@@ -14,6 +14,7 @@ import {
     AlertTriangle,
     CheckCircle2,
     Image as ImageIcon,
+    Star,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -85,6 +86,7 @@ export default function WeeklyRecipeAndVaultPage() {
     const [vaultCategory, setVaultCategory] = useState<string>('all');
     const [vaultSort, setVaultSort] = useState<VaultSort>('recent');
     const [vaultSeason, setVaultSeason] = useState<Season | 'all' | 'none'>('all');
+    const [vaultFavOnly, setVaultFavOnly] = useState(false);
     const [deletingRecipeId, setDeletingRecipeId] = useState<string | null>(null);
 
     const { confirm, confirmDialog } = useConfirm();
@@ -322,7 +324,7 @@ export default function WeeklyRecipeAndVaultPage() {
             const matchesSearch = !vaultSearch.trim() || r.name.toLowerCase().includes(vaultSearch.toLowerCase());
             const seasons = r.seasons || [];
             const matchesSeason = vaultSeason === 'all' || (vaultSeason === 'none' ? seasons.length === 0 : seasons.includes(vaultSeason));
-            return matchesCategory && matchesSearch && matchesSeason;
+            return matchesCategory && matchesSearch && matchesSeason && (!vaultFavOnly || r.favorite);
         })
         .sort((a, b) => {
             switch (vaultSort) {
@@ -335,7 +337,7 @@ export default function WeeklyRecipeAndVaultPage() {
         });
 
     // Seasons and how it keeps, saved on the bank recipe right away
-    const patchVaultRecipe = async (recipe: VaultRecipe, patch: { seasons?: Season[]; freezable?: boolean | null; fridgeDays?: number | null }) => {
+    const patchVaultRecipe = async (recipe: VaultRecipe, patch: { seasons?: Season[]; freezable?: boolean | null; fridgeDays?: number | null; favorite?: boolean }) => {
         const optimistic = { ...recipe, ...patch };
         setVault(prev => prev.map(r => (r.id === recipe.id ? optimistic : r)));
         setInspectedVaultRecipe(prev => (prev?.id === recipe.id ? optimistic : prev));
@@ -351,6 +353,43 @@ export default function WeeklyRecipeAndVaultPage() {
             setVault(prev => prev.map(r => (r.id === recipe.id ? recipe : r)));
             setInspectedVaultRecipe(prev => (prev?.id === recipe.id ? recipe : prev));
             showToast(err instanceof Error ? err.message : 'Enregistrement impossible', 'error');
+        }
+    };
+
+    // Elisa's favourites: a star on the bank recipe, matched to the week's dishes by name
+    const favoriteNames = useMemo(() => new Set(vault.filter(r => r.favorite).map(r => r.name.trim().toLowerCase())), [vault]);
+    const favoriteCount = favoriteNames.size;
+    const isFavoriteDish = (dish?: WeeklyDish) => Boolean(dish?.name.trim() && favoriteNames.has(dish.name.trim().toLowerCase()));
+    const [favoriteBusy, setFavoriteBusy] = useState<string | null>(null);
+
+    const toggleDishFavorite = async (dish: WeeklyDish) => {
+        if (!dish.name.trim()) {
+            showToast('Donnez d’abord un nom au plat', 'error');
+            return;
+        }
+        const key = dish.name.trim().toLowerCase();
+        const inBank = vault.find(r => r.name.trim().toLowerCase() === key);
+        // Already in the bank: one quick save on that recipe
+        if (inBank) {
+            await patchVaultRecipe(inBank, { favorite: !inBank.favorite });
+            return;
+        }
+        // A new dish: it goes into the bank now, with its star
+        setFavoriteBusy(key);
+        try {
+            const res = await fetch('/api/cooking-ops/admin/vault/favorite', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ dish, favorite: true })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.recipe) throw new Error(data.error || 'Enregistrement impossible');
+            setVault(prev => [data.recipe as VaultRecipe, ...prev.filter(r => r.id !== data.recipe.id)]);
+            showToast(`« ${dish.name.trim()} » ajouté à vos favoris`, 'check');
+        } catch (err) {
+            showToast(err instanceof Error ? err.message : 'Enregistrement impossible', 'error');
+        } finally {
+            setFavoriteBusy(null);
         }
     };
 
@@ -504,7 +543,10 @@ export default function WeeklyRecipeAndVaultPage() {
                                                 }`}
                                             >
                                                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                                                    <span className="text-[11px] font-semibold text-[#E1567A] uppercase tracking-wider">Plat {idx + 1}</span>
+                                                    <span className="flex items-center gap-1.5">
+                                                        <span className="text-[11px] font-semibold text-[#E1567A] uppercase tracking-wider">Plat {idx + 1}</span>
+                                                        {isFavoriteDish(dish) && <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" aria-label="Favori" />}
+                                                    </span>
                                                     <select
                                                         value={dish.category}
                                                         onChange={e => handleDishCategoryChange(idx, e.target.value as DishCategory)}
@@ -559,6 +601,13 @@ export default function WeeklyRecipeAndVaultPage() {
                                         <div className="space-y-3 pb-4 border-b border-stone-200">
                                             <div className="flex items-center justify-between gap-3">
                                                 <span className="text-xs font-semibold text-stone-500">Plat {selectedDishIndex + 1} · {currentDish.category}</span>
+                                                <span className="flex flex-wrap items-center justify-end gap-2">
+                                                <FavoriteButton
+                                                    on={isFavoriteDish(currentDish)}
+                                                    busy={favoriteBusy === currentDish.name.trim().toLowerCase()}
+                                                    disabled={isEmptyDish(currentDish)}
+                                                    onClick={() => toggleDishFavorite(currentDish)}
+                                                />
                                                 <Button
                                                     size="sm"
                                                     variant="outline"
@@ -568,6 +617,7 @@ export default function WeeklyRecipeAndVaultPage() {
                                                     <BookOpen className="w-3.5 h-3.5" />
                                                     {isEmptyDish(currentDish) ? 'Choisir dans la banque' : 'Remplacer depuis la banque'}
                                                 </Button>
+                                                </span>
                                             </div>
                                             <AutoTextarea
                                                 value={currentDish.name}
@@ -633,6 +683,16 @@ export default function WeeklyRecipeAndVaultPage() {
                                 {filteredVault.length} recette{filteredVault.length > 1 ? 's' : ''}
                             </h2>
                             <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    aria-pressed={vaultFavOnly}
+                                    onClick={() => setVaultFavOnly(v => !v)}
+                                    className={`text-sm h-9 px-3.5 rounded-full border font-semibold flex items-center gap-1.5 transition-colors ${vaultFavOnly ? 'bg-amber-400 border-amber-500 text-stone-900' : 'bg-stone-50 border-stone-300 text-stone-700 hover:border-amber-400'}`}
+                                    title="Afficher seulement vos recettes favorites"
+                                >
+                                    <Star className={`w-4 h-4 ${vaultFavOnly ? 'fill-stone-900 text-stone-900' : 'text-amber-500'}`} />
+                                    Mes favoris ({favoriteCount})
+                                </button>
                                 <div className="relative">
                                     <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
                                     <input
@@ -673,6 +733,18 @@ export default function WeeklyRecipeAndVaultPage() {
                                     {filteredVault.map(recipe => (
                                         <tr key={recipe.id} onClick={() => setInspectedVaultRecipe(recipe)} className="hover:bg-rose-50/40 transition-colors cursor-pointer">
                                             <td className="py-3 px-4">
+                                                <span className="flex items-start gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={e => { e.stopPropagation(); patchVaultRecipe(recipe, { favorite: !recipe.favorite }); }}
+                                                    aria-pressed={!!recipe.favorite}
+                                                    aria-label={recipe.favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                                                    title={recipe.favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                                                    className="shrink-0 -ml-1 p-1 rounded-full hover:bg-amber-50"
+                                                >
+                                                    <Star className={`w-5 h-5 ${recipe.favorite ? 'fill-amber-400 text-amber-500' : 'text-stone-300 hover:text-amber-400'}`} />
+                                                </button>
+                                                <span className="min-w-0">
                                                 <span className="t-card-title text-base">{recipe.name}</span>
                                                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
                                                     {(recipe.seasons || []).map(se => (
@@ -684,6 +756,8 @@ export default function WeeklyRecipeAndVaultPage() {
                                                             <CheckCircle2 className="w-3 h-3" /> {recipe.variants!.length} version{recipe.variants!.length > 1 ? 's' : ''} régime
                                                         </span>
                                                     )}
+                                                </span>
+                                                </span>
                                                 </span>
                                             </td>
                                             <td className="py-3 px-4">
@@ -709,6 +783,13 @@ export default function WeeklyRecipeAndVaultPage() {
                                 </tbody>
                             </table>
                         </div>
+                        {vaultFavOnly && filteredVault.length === 0 && (
+                            <p className="text-sm text-stone-500 text-center py-2">
+                                {favoriteCount === 0
+                                    ? 'Pas encore de favoris : touchez l’étoile ☆ à côté d’une recette pour l’ajouter.'
+                                    : 'Aucun favori ne correspond à cette recherche.'}
+                            </p>
+                        )}
                     </div>
                 )}
             </main>
@@ -724,6 +805,12 @@ export default function WeeklyRecipeAndVaultPage() {
                             <span className="t-meta">
                                 Choisi {inspectedVaultRecipe?.chosenCount || 0} fois · au menu {inspectedVaultRecipe?.timesUsed || 0} fois
                             </span>
+                            {inspectedVaultRecipe && (
+                                <FavoriteButton
+                                    on={!!inspectedVaultRecipe.favorite}
+                                    onClick={() => patchVaultRecipe(inspectedVaultRecipe, { favorite: !inspectedVaultRecipe.favorite })}
+                                />
+                            )}
                         </div>
                         <DialogTitle className="font-serif font-semibold text-2xl leading-tight text-stone-900 text-left">
                             {inspectedVaultRecipe?.name}
@@ -827,5 +914,22 @@ export default function WeeklyRecipeAndVaultPage() {
             {confirmDialog}
             {toastElement}
         </div>
+    );
+}
+
+/** Elisa's star on a recipe: big, labelled, one tap. */
+function FavoriteButton({ on, busy, disabled, onClick }: { on: boolean; busy?: boolean; disabled?: boolean; onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled || busy}
+            aria-pressed={on}
+            title={on ? 'Retirer de vos favoris' : 'Ajouter à vos favoris (pour le retrouver vite dans la banque)'}
+            className={`h-8 px-3 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 ${on ? 'bg-amber-50 border-amber-400 text-amber-800' : 'bg-white border-stone-300 text-stone-600 hover:border-amber-400'}`}
+        >
+            <Star className={`w-3.5 h-3.5 ${on ? 'fill-amber-400 text-amber-500' : 'text-amber-500'}`} />
+            {busy ? '…' : on ? 'Favori' : 'Ajouter aux favoris'}
+        </button>
     );
 }

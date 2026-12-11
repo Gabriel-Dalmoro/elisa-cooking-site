@@ -173,6 +173,7 @@ export interface VaultRecipe {
     fridgeDays?: number | null;
     seasons?: Season[];
     chosenCount?: number; // times clients picked it (all weeks)
+    favorite?: boolean; // Elisa's star (migration 022), never shown to clients
 }
 
 export const SEASONS = ['printemps', 'ete', 'automne', 'hiver'] as const;
