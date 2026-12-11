@@ -19,6 +19,7 @@ interface VaultRow {
     freezable?: boolean | null; // migration 011
     fridge_days?: number | null; // migration 011
     seasons?: string[] | null; // migration 011
+    favorite?: boolean | null; // migration 022
 }
 
 function rowToRecipe(row: VaultRow): VaultRecipe {
@@ -36,7 +37,8 @@ function rowToRecipe(row: VaultRow): VaultRecipe {
         dietOk: Array.isArray(row.diet_versions?.dietOk) ? (row.diet_versions!.dietOk as string[]) : [],
         freezable: typeof row.freezable === 'boolean' ? row.freezable : null,
         fridgeDays: cleanFridgeDays(row.fridge_days),
-        seasons: Array.isArray(row.seasons) ? row.seasons.filter(isSeason) : []
+        seasons: Array.isArray(row.seasons) ? row.seasons.filter(isSeason) : [],
+        favorite: row.favorite === true
     };
 }
 
@@ -44,7 +46,7 @@ const nameKey = (name: string) => name.trim().toLowerCase();
 
 // Migrations 005 / 008 add recipe_vault.ingredients / diet_versions. Until they have been run,
 // saves leave those fields out instead of failing (the week's menu still keeps them).
-const OPTIONAL_COLUMNS = ['ingredients', 'diet_versions', 'freezable', 'fridge_days', 'seasons'] as const;
+const OPTIONAL_COLUMNS = ['ingredients', 'diet_versions', 'freezable', 'fridge_days', 'seasons', 'favorite'] as const;
 const missingOptionalColumn = (e: { code?: string; message?: string } | null) =>
     e && (e.code === 'PGRST204' || e.code === '42703')
         ? OPTIONAL_COLUMNS.find(c => (e.message || '').includes(c)) || null
@@ -155,15 +157,20 @@ export async function deleteVaultRecipe(id: string): Promise<void> {
 /** Seasons and how it keeps, set from the recipe bank (migration 011). */
 export async function updateVaultRecipeDetails(
     id: string,
-    patch: { seasons?: string[]; freezable?: boolean | null; fridgeDays?: number | null }
+    patch: { seasons?: string[]; freezable?: boolean | null; fridgeDays?: number | null; favorite?: boolean }
 ): Promise<VaultRecipe> {
     const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (patch.favorite !== undefined) update.favorite = patch.favorite;
     if (patch.seasons !== undefined) update.seasons = [...new Set(patch.seasons.filter(isSeason))];
     if (patch.freezable !== undefined) update.freezable = patch.freezable;
     if (patch.fridgeDays !== undefined) update.fridge_days = cleanFridgeDays(patch.fridgeDays);
     const { data, error } = await getSupabaseAdmin().from('recipe_vault').update(update).eq('id', id).select('*').single();
     if (error) {
-        if (error.code === 'PGRST204' || error.code === '42703') throw new Error('Lancez la migration 011 dans Supabase pour enregistrer les saisons.');
+        if (error.code === 'PGRST204' || error.code === '42703') {
+            throw new Error((error.message || '').includes('favorite')
+                ? 'Lancez la migration 022 dans Supabase pour enregistrer les favoris.'
+                : 'Lancez la migration 011 dans Supabase pour enregistrer les saisons.');
+        }
         throw new Error(`Mise à jour de la recette impossible : ${error.message}`);
     }
     return rowToRecipe(data as VaultRow);
@@ -184,4 +191,18 @@ export async function choiceCountsByName(): Promise<Map<string, number>> {
         }
     }
     return counts;
+}
+
+/**
+ * Stars (or un-stars) a dish of the week. A dish not yet in the bank is saved there first, with
+ * what is typed so far (the bank is matched by name, like a menu save).
+ */
+export async function setDishFavorite(dish: WeeklyDish, favorite: boolean): Promise<VaultRecipe> {
+    if (!dish.name.trim()) throw new Error('Donnez un nom au plat avant de le mettre en favori');
+    await saveDishesToVault([dish]);
+    const { data, error } = await getSupabaseAdmin().from('recipe_vault').select('id, name');
+    if (error) throw new Error(`Lecture de la banque de recettes impossible : ${error.message}`);
+    const row = (data as { id: string; name: string }[]).find(r => nameKey(r.name) === nameKey(dish.name));
+    if (!row) throw new Error('Recette introuvable dans la banque');
+    return updateVaultRecipeDetails(row.id, { favorite });
 }
