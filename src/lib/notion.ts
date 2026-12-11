@@ -55,7 +55,7 @@ async function notionFetch(endpoint: string, options: any = {}) {
             "Content-Type": "application/json",
             ...options.headers,
         },
-        next: { revalidate: 60 } // Cache for 60 seconds
+        next: { revalidate: 600 } // Cache for 10 minutes (Notion file links last 1 hour, so they stay valid)
     });
 
     if (!response.ok) {

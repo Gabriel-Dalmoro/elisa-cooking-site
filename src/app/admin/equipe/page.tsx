@@ -233,10 +233,10 @@ export default function TeamPage() {
                                             </div>
                                         </div>
                                         <div className="flex flex-wrap gap-2 pt-2 border-t border-stone-100">
-                                            <Link href={`/admin/semaine?chef=${chef.userId}`}>
+                                            <Link prefetch={false} href={`/admin/semaine?chef=${chef.userId}`}>
                                                 <Button size="sm" variant="outline" className="rounded-full text-xs h-8 gap-1.5 border-stone-300"><Calendar className="w-3.5 h-3.5" /> Son planning</Button>
                                             </Link>
-                                            <Link href={`/admin/clients?chef=${chef.userId}`}>
+                                            <Link prefetch={false} href={`/admin/clients?chef=${chef.userId}`}>
                                                 <Button size="sm" variant="outline" className="rounded-full text-xs h-8 gap-1.5 border-stone-300"><Users className="w-3.5 h-3.5" /> Ses clients</Button>
                                             </Link>
                                             <Button size="sm" variant="outline" onClick={() => setForm({ userId: chef.userId, displayName: chef.displayName, email: chef.email, phone: chef.phone, city: chef.city })} className="rounded-full text-xs h-8 border-stone-300">

@@ -247,7 +247,7 @@ export default function ChefCookingModePage({ params }: { params: Promise<{ sess
             <div className="min-h-screen bg-[#FAFAF9] flex items-center justify-center p-4 font-sans">
                 <div className="bg-white p-8 rounded-3xl border border-stone-200 text-center space-y-4 max-w-sm">
                     <p className="text-stone-800 font-bold">{loadError || 'Fiche introuvable.'}</p>
-                    <Link href="/admin/semaine">
+                    <Link prefetch={false} href="/admin/semaine">
                         <Button className="bg-[#E1567A] hover:bg-[#c94567] text-white rounded-full text-xs">
                             Retour au planning
                         </Button>
@@ -485,7 +485,7 @@ export default function ChefCookingModePage({ params }: { params: Promise<{ sess
                         onExtrasChange={saveGroceryExtras}
                         onSave={saveGroceryTicks}
                         extraActions={
-                            <Link
+                            <Link prefetch={false}
                                 href={`/admin/courses?s=${encodeURIComponent(sessionId)}`}
                                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-emerald-300 text-emerald-800 text-xs font-semibold hover:bg-emerald-50"
                             >

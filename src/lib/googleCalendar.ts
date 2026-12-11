@@ -1,4 +1,3 @@
-import { google } from 'googleapis';
 import { ClientProfile } from './types/cooking-ops';
 import { getWeekBounds, getParisDateTimeInfo, getParisUtcOffset } from './dateUtils';
 import { isTestEnvironment, TEST_MODE_MESSAGE } from './testMode';
@@ -249,7 +248,9 @@ export function matchEventToClient(summary: string, clients: ClientProfile[] = [
     return null;
 }
 
-function getGoogleCalendarClient() {
+// googleapis is loaded only here, when the Calendar is really used: just loading it costs about
+// half a second of server CPU, which every admin call that imports this file used to pay on start.
+async function getGoogleCalendarClient() {
     const clientEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
     const privateKeyRaw = process.env.GOOGLE_PRIVATE_KEY;
 
@@ -264,6 +265,7 @@ function getGoogleCalendarClient() {
     }
     privateKey = privateKey.replace(/\\n/g, '\n');
 
+    const { google } = await import('googleapis');
     const auth = new google.auth.GoogleAuth({
         credentials: {
             client_email: clientEmail,
@@ -293,7 +295,7 @@ export async function getUpcomingCalendarBookings(
     ignoredBlocksCount: number;
 }> {
     try {
-        const calendar = getGoogleCalendarClient();
+        const calendar = await getGoogleCalendarClient();
         if (!calendar) {
             console.warn('[GoogleCalendar] Missing service account credentials');
             return { ok: false, error: 'Compte Google Calendar non configuré', matches: [], weekLabel: '', validBookingsCount: 0, ignoredBlocksCount: 0 };
@@ -400,7 +402,7 @@ export async function createGoogleCalendarEvent(session: {
 }): Promise<{ success: boolean; eventId?: string; error?: string }> {
     if (isTestEnvironment()) return { success: false, error: TEST_MODE_MESSAGE };
     try {
-        const calendar = getGoogleCalendarClient();
+        const calendar = await getGoogleCalendarClient();
         if (!calendar) {
             return { success: false, error: 'Compte de service Google non configuré dans .env.local' };
         }
@@ -452,7 +454,7 @@ export async function createGoogleCalendarEvent(session: {
 export async function deleteGoogleCalendarEvent(eventId: string): Promise<{ success: boolean; error?: string }> {
     if (isTestEnvironment()) return { success: false, error: TEST_MODE_MESSAGE };
     try {
-        const calendar = getGoogleCalendarClient();
+        const calendar = await getGoogleCalendarClient();
         if (!calendar) {
             return { success: false, error: 'Compte de service Google non configuré' };
         }

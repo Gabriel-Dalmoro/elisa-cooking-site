@@ -269,7 +269,7 @@ function LeadDetail({ item, readOnly, busy, nameOf, act, confirm, onCopied }: {
                 )}
 
                 {lead.status === 'confirmed' && lead.clientId && (
-                    <Link href="/admin/clients" className="flex items-center gap-2 text-emerald-700 font-semibold"><Check className="w-4 h-4" /> Client créé · voir les clients</Link>
+                    <Link prefetch={false} href="/admin/clients" className="flex items-center gap-2 text-emerald-700 font-semibold"><Check className="w-4 h-4" /> Client créé · voir les clients</Link>
                 )}
 
                 {lead.status !== 'confirmed' && (

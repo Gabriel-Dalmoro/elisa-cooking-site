@@ -147,7 +147,7 @@ export default function TodayOperationsPage() {
                     <p className="text-stone-500 text-xs font-medium">
                         Aucun client réservé sur ce créneau.
                     </p>
-                    <Link href="/admin/semaine">
+                    <Link prefetch={false} href="/admin/semaine">
                         <Button variant="outline" size="sm" className="mt-2 text-xs rounded-full border-stone-300">
                             + Planifier sur le calendrier
                         </Button>
@@ -370,7 +370,7 @@ export default function TodayOperationsPage() {
                         Aucune fiche client ne correspond à cet événement Google Calendar. Créez la fiche depuis le Planning Hebdo.
                     </div>
                 ) : (
-                    <Link href={`/admin/cuisine/${session.id}`} className="block w-full">
+                    <Link prefetch={false} href={`/admin/cuisine/${session.id}`} className="block w-full">
                         <Button
                             className="w-full bg-[#E1567A] hover:bg-[#c94567] text-white text-sm h-12 rounded-2xl shadow-md font-bold gap-2 cursor-pointer"
                         >
@@ -391,7 +391,7 @@ export default function TodayOperationsPage() {
                 backHref="/admin"
                 actionElement={
                     <div className="flex items-center gap-2">
-                        <Link href="/admin/semaine">
+                        <Link prefetch={false} href="/admin/semaine">
                             <Button
                                 size="sm"
                                 className="bg-stone-900 hover:bg-stone-800 text-white gap-1.5 text-xs h-9 px-3.5 rounded-full font-bold shadow-xs cursor-pointer"
@@ -457,7 +457,7 @@ export default function TodayOperationsPage() {
                 </div>
 
                 {!loading && shoppableIds.length >= 2 && (
-                    <Link
+                    <Link prefetch={false}
                         href={`/admin/courses?s=${shoppableIds.join(',')}`}
                         className="flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-3xl p-4 hover:border-emerald-400 transition-colors"
                     >

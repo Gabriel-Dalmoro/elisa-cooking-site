@@ -20,7 +20,7 @@ export default function AdminPageHeader({ title, meta, backHref, backLabel, acti
     return (
         <div className="pt-6 sm:pt-10 pb-6 max-w-6xl mx-auto px-4 select-none">
             {parent && (
-                <Link href={parent} className="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-900 mb-2">
+                <Link prefetch={false} href={parent} className="inline-flex items-center gap-1 text-sm font-medium text-stone-500 hover:text-stone-900 mb-2">
                     <ChevronLeft className="w-4 h-4" /> {backLabel?.replace(/^Retour (au |à la |à l’|aux )?/i, '') || 'Retour'}
                 </Link>
             )}

@@ -71,7 +71,7 @@ function Frame({ role, displayName, businessName, developer, children }: ShellPr
     const link = (item: NavItem, compact: boolean) => {
         const active = isActive(item.href, pathname);
         return (
-            <Link
+            <Link prefetch={false}
                 key={item.href}
                 href={item.href}
                 title={compact ? item.label : undefined}
@@ -116,7 +116,7 @@ function Frame({ role, displayName, businessName, developer, children }: ShellPr
             {developer && (
                 <div className="space-y-0.5">
                     {!compact ? <p className="t-label px-3 pb-1.5 text-[11px] text-violet-600">Développeur</p> : <div className="mx-3 mb-2 border-t border-violet-200" />}
-                    <Link href="/admin/usage" title={compact ? 'Usage de l’admin' : undefined}
+                    <Link prefetch={false} href="/admin/usage" title={compact ? 'Usage de l’admin' : undefined}
                         className={`flex items-center gap-3 rounded-xl text-sm transition-colors ${compact ? 'justify-center h-10 w-10 mx-auto' : 'h-10 px-3'} ${
                             isActive('/admin/usage', pathname) ? 'bg-violet-50 text-violet-700 font-semibold' : 'text-stone-600 font-medium hover:bg-stone-100'
                         }`}>
@@ -130,7 +130,7 @@ function Frame({ role, displayName, businessName, developer, children }: ShellPr
     );
 
     const brand = (compact: boolean) => (
-        <Link href="/admin" className={`flex items-center gap-2.5 ${compact ? 'justify-center' : ''}`}>
+        <Link prefetch={false} href="/admin" className={`flex items-center gap-2.5 ${compact ? 'justify-center' : ''}`}>
             <Image src="/icon.png" alt="" width={30} height={30} className="rounded-lg" />
             {!compact && <span className="font-bold text-[15px] tracking-tight text-stone-900 truncate">{businessName}</span>}
         </Link>
@@ -210,7 +210,7 @@ function Frame({ role, displayName, businessName, developer, children }: ShellPr
                     {tabs.map(tab => {
                         const active = isActive(tab.href, pathname);
                         return (
-                            <Link key={tab.href} href={tab.href} className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? 'text-[#E1567A]' : 'text-stone-500'}`}>
+                            <Link prefetch={false} key={tab.href} href={tab.href} className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? 'text-[#E1567A]' : 'text-stone-500'}`}>
                                 <tab.icon className="w-5 h-5" strokeWidth={active ? 2.2 : 1.8} />
                                 <span className="truncate max-w-full px-1">{tab.label}</span>
                             </Link>
