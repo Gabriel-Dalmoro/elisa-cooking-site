@@ -693,7 +693,7 @@ export default function WeeklyOpsAdminDashboard() {
                 backHref="/admin"
                 actionElement={
                     <div className="flex flex-wrap items-center gap-2">
-                        <Link href="/admin/aujourd-hui">
+                        <Link prefetch={false} href="/admin/aujourd-hui">
                             <Button size="sm" variant="outline" className="rounded-full h-9 px-4 gap-1.5 text-xs font-semibold border-stone-300 bg-white">
                                 <Navigation className="w-3.5 h-3.5 text-[#E1567A]" /> Aujourd&apos;hui
                             </Button>
@@ -832,7 +832,7 @@ export default function WeeklyOpsAdminDashboard() {
                         )}
                         <span className="text-stone-500">{weekMenu.recipes.length} plat(s)</span>
                         {isOwner && (
-                            <Link href={`/admin/recettes?offset=${weekOffset}`} className="text-[#E1567A] font-bold hover:underline">
+                            <Link prefetch={false} href={`/admin/recettes?offset=${weekOffset}`} className="text-[#E1567A] font-bold hover:underline">
                                 Gérer le menu →
                             </Link>
                         )}
@@ -1051,7 +1051,7 @@ export default function WeeklyOpsAdminDashboard() {
 
                                                     {/* Groceries to ask back, once the session has happened (Elisa only) */}
                                                     {isOwner && !isUnmatchedClient && session.dateIso <= todayParisIso && (
-                                                        <Link href={`/admin/remboursements?session=${encodeURIComponent(session.id)}`}
+                                                        <Link prefetch={false} href={`/admin/remboursements?session=${encodeURIComponent(session.id)}`}
                                                             className={`mt-2 w-full text-[11px] font-semibold flex items-center justify-center gap-1 rounded-lg py-1 border ${
                                                                 refunds[session.id] ? 'text-emerald-700 border-emerald-200 bg-emerald-50/60' : 'text-[#c94567] border-rose-200 bg-rose-50/60'
                                                             }`}>
@@ -1133,7 +1133,7 @@ export default function WeeklyOpsAdminDashboard() {
                                                             </Button>
                                                         )}
 
-                                                        <Link href={`/admin/cuisine/${session.id}`} className="w-full col-span-2">
+                                                        <Link prefetch={false} href={`/admin/cuisine/${session.id}`} className="w-full col-span-2">
                                                             <Button
                                                                 size="sm"
                                                                 className="w-full bg-[#E1567A] hover:bg-[#c94567] text-white text-[11px] h-7 px-1 shadow-xs font-bold rounded-xl gap-1"
@@ -1268,7 +1268,7 @@ export default function WeeklyOpsAdminDashboard() {
                                                         : todo('PDF pas encore téléchargé'))}
                                                     {refund && (refund.status === 'paid' ? done('Remboursé par le client') : refund.status === 'sent' ? done('Envoyé au client · en attente du virement') : todo('Pas encore envoyé au client'))}
                                                 </div>
-                                                <Link href={`/admin/remboursements?session=${encodeURIComponent(session.id)}`}
+                                                <Link prefetch={false} href={`/admin/remboursements?session=${encodeURIComponent(session.id)}`}
                                                     className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white border border-stone-300 font-semibold text-stone-800 hover:border-stone-400">
                                                     {refund ? 'Voir le PDF' : 'Ajouter le ticket'} <ChevronRight className="w-3.5 h-3.5" />
                                                 </Link>
@@ -1658,7 +1658,7 @@ export default function WeeklyOpsAdminDashboard() {
                                     {/* Actions */}
                                     <div className="pt-3 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
                                         <div className="flex flex-wrap gap-2">
-                                            <Link href={`/admin/cuisine/${session.id}`}>
+                                            <Link prefetch={false} href={`/admin/cuisine/${session.id}`}>
                                                 <Button size="sm" className="bg-[#E1567A] hover:bg-[#c94567] text-white rounded-full text-xs h-8 gap-1.5 font-bold">
                                                     <ChefHat className="w-3.5 h-3.5" /> Fiche cuisine
                                                 </Button>

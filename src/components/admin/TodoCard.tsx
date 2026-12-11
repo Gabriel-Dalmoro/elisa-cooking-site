@@ -91,7 +91,7 @@ export default function TodoCard() {
                         return (
                             <div key={item.id} className={`flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-3.5 sm:py-4 ${i === 0 && item.urgency >= 85 ? 'bg-rose-50/40' : ''}`}>
                                 <span className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center shrink-0 ${tint}`}><Ico className="w-5 h-5" strokeWidth={1.8} /></span>
-                                <Link href={item.href} className="flex-1 min-w-0 group">
+                                <Link prefetch={false} href={item.href} className="flex-1 min-w-0 group">
                                     <span className="block text-[15px] font-semibold text-stone-900 leading-snug group-hover:text-[#c94567]">{item.title}</span>
                                     <span className="block t-meta">{item.detail}</span>
                                 </Link>
@@ -99,9 +99,9 @@ export default function TodoCard() {
                                 <div className="hidden sm:flex items-center gap-1 shrink-0">
                                     <button type="button" onClick={() => snooze(item.id)} title="Plus tard (demain)" aria-label="Plus tard"
                                         className="w-9 h-9 rounded-full flex items-center justify-center text-stone-300 hover:text-stone-600 hover:bg-stone-100"><Clock className="w-4 h-4" /></button>
-                                    <Link href={item.href} className="h-9 px-4 rounded-full bg-stone-900 text-white text-xs font-semibold flex items-center hover:bg-stone-800">{item.action}</Link>
+                                    <Link prefetch={false} href={item.href} className="h-9 px-4 rounded-full bg-stone-900 text-white text-xs font-semibold flex items-center hover:bg-stone-800">{item.action}</Link>
                                 </div>
-                                <Link href={item.href} aria-label={item.action} className="sm:hidden w-8 h-8 -mr-1 rounded-full flex items-center justify-center text-stone-400 shrink-0"><ChevronRight className="w-5 h-5" /></Link>
+                                <Link prefetch={false} href={item.href} aria-label={item.action} className="sm:hidden w-8 h-8 -mr-1 rounded-full flex items-center justify-center text-stone-400 shrink-0"><ChevronRight className="w-5 h-5" /></Link>
                             </div>
                         );
                     })}

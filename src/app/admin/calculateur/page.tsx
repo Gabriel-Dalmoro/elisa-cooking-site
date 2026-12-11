@@ -170,7 +170,7 @@ export default function InternalCalculator() {
                     </div>
 
                     <div className="flex items-center gap-3 z-10 w-full lg:w-auto justify-end">
-                        <Link href="/admin">
+                        <Link prefetch={false} href="/admin">
                             <Button
                                 variant="outline"
                                 className="bg-white border-stone-200 text-stone-700 hover:bg-stone-50 shadow-xs rounded-full gap-2 font-bold text-xs h-9 px-4"

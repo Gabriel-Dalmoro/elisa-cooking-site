@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 import { getTestimonials, saveTestimonial } from '@/lib/googleSheets';
 
-export const revalidate = 60; // 1 minute revalidation
+export const revalidate = 600; // 10 minutes, like the home page that shows the same reviews
 
 export async function GET() {
     try {

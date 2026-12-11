@@ -304,7 +304,7 @@ export default function CombinedGroceryPage() {
                         />
                         <div className="flex flex-wrap gap-2 justify-center">
                             {chosen.map(({ sheet, label }) => (
-                                <Link
+                                <Link prefetch={false}
                                     key={sheet.session.id}
                                     href={`/admin/cuisine/${encodeURIComponent(sheet.session.id)}`}
                                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 bg-white border border-stone-200 rounded-full px-3 py-1.5 hover:border-[#E1567A]"

@@ -148,5 +148,9 @@ export default async function RootLayout({
     </html>
   );
 }
-export const revalidate = 60;
+// How often public pages are rebuilt (in seconds). The lowest value in a layout or page wins,
+// so this sets the pace for every page. 10 minutes is what the pages themselves ask for:
+// each rebuild costs server time and a cache write on Vercel, 1 minute was rebuilding the
+// whole site up to 1,440 times a day. /menu keeps its own 5 minutes.
+export const revalidate = 600;
 

@@ -59,7 +59,7 @@ export default function AdminDashboard({
     };
 
     const bigCard = (item: NavItem) => (
-        <Link key={item.href} href={item.href} className="group rounded-3xl border border-stone-200 bg-white p-6 hover:border-stone-300 hover:shadow-[0_8px_30px_-12px_rgba(0,0,0,0.12)] transition-all flex gap-5">
+        <Link prefetch={false} key={item.href} href={item.href} className="group rounded-3xl border border-stone-200 bg-white p-6 hover:border-stone-300 hover:shadow-[0_8px_30px_-12px_rgba(0,0,0,0.12)] transition-all flex gap-5">
             <span className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${tint(item.href)}`}>
                 <item.icon className="w-5 h-5" strokeWidth={1.75} />
             </span>
@@ -97,7 +97,7 @@ export default function AdminDashboard({
             );
         }
         return (
-            <Link key={item.href} href={item.href} className="group flex items-center gap-4 px-5 py-3.5 hover:bg-stone-50 transition-colors">
+            <Link prefetch={false} key={item.href} href={item.href} className="group flex items-center gap-4 px-5 py-3.5 hover:bg-stone-50 transition-colors">
                 {inner}
                 <ArrowRight className="w-4 h-4 text-stone-300 group-hover:text-[#E1567A] transition-colors shrink-0" />
             </Link>
@@ -121,7 +121,7 @@ export default function AdminDashboard({
                 )}
 
                 {/* The day: clients, route, dish sheets */}
-                <Link
+                <Link prefetch={false}
                     href="/admin/aujourd-hui"
                     className="group relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-5 rounded-3xl bg-stone-900 text-white p-6 sm:p-8"
                 >

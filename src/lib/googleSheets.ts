@@ -1,5 +1,10 @@
-import { google } from 'googleapis';
+import { unstable_cache } from 'next/cache';
 import { isTestEnvironment } from './testMode';
+
+// googleapis is a very large library: just loading it costs about half a second of server CPU.
+// It is loaded only when a Sheet is really read or written, not by every page that imports this file
+// (the root layout does, so before this every page and every admin screen paid for it on start).
+const loadGoogle = () => import('googleapis');
 
 export interface Recipe {
     name: string;
@@ -25,6 +30,7 @@ export interface SiteConfig {
 
 export async function getWeeklyMenu(): Promise<WeeklyMenu | null> {
     try {
+        const { google } = await loadGoogle();
         const auth = new google.auth.GoogleAuth({
             credentials: {
                 client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
@@ -94,8 +100,9 @@ export async function getWeeklyMenu(): Promise<WeeklyMenu | null> {
     }
 }
 
-export async function getSiteConfig(): Promise<SiteConfig | null> {
+async function readSiteConfig(): Promise<SiteConfig> {
     try {
+        const { google } = await loadGoogle();
         const auth = new google.auth.GoogleAuth({
             credentials: {
                 client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
@@ -111,14 +118,12 @@ export async function getSiteConfig(): Promise<SiteConfig | null> {
 
         // Fetch from 'Promo' sheet. Row 1: Headers, Row 2: Data
         // Columns: B: Active, C: Discount %, D: Label, E: Expiry, F: Type (percentage|bonus_qty), G: Buy Qty, H: Get Qty
-        console.log('[GoogleSheets] Fetching Promo Config from range Promo!A1:H50...');
         const response = await sheets.spreadsheets.values.get({
             spreadsheetId,
             range: 'Promo!A1:H50',
         });
 
         const rows = response.data.values;
-        console.log(`[GoogleSheets] Received ${rows?.length || 0} rows.`);
 
         if (!rows || rows.length === 0) {
             console.warn('[GoogleSheets] No rows returned from Sheet.');
@@ -134,11 +139,9 @@ export async function getSiteConfig(): Promise<SiteConfig | null> {
         }
 
         // Find the row that starts with 'TRUE' or 'FALSE' in COLUMN B (index 1)
-        const dataRow = rows.find((row, idx) => {
+        const dataRow = rows.find(row => {
             const isActiveCol = row[1]?.toUpperCase();
-            const found = isActiveCol === 'TRUE' || isActiveCol === 'FALSE';
-            if (found) console.log(`[GoogleSheets] Found data row at index ${idx}:`, row);
-            return found;
+            return isActiveCol === 'TRUE' || isActiveCol === 'FALSE';
         });
 
         if (!dataRow) {
@@ -207,19 +210,34 @@ export async function getSiteConfig(): Promise<SiteConfig | null> {
             promoGetQty,
         };
 
-        console.log('[GoogleSheets] Final Parsed Config:', config);
         return config;
     } catch (error) {
         console.error('[GoogleSheets] Error fetching Site Config:', error);
-        return {
-            promoActive: false,
-            promoDiscount: 0,
-            promoLabel: '',
-            promoExpiry: '',
-            promoType: 'percentage' as const,
-            promoBuyQty: 0,
-            promoGetQty: 0,
-        };
+        throw error; // not cached: the next visit asks the Sheet again
+    }
+}
+
+const NO_PROMO: SiteConfig = {
+    promoActive: false,
+    promoDiscount: 0,
+    promoLabel: '',
+    promoExpiry: '',
+    promoType: 'percentage',
+    promoBuyQty: 0,
+    promoGetQty: 0,
+};
+
+// The promo settings are read by the root layout, so by every page render and every admin screen.
+// Kept 10 minutes, the same as the public pages' refresh time (layout.tsx). Careful: a shorter time
+// here also makes every page refresh that often, because Next.js uses the shortest time it meets.
+// The admin doesn't show the promo banner, so it doesn't need a fresher value.
+const cachedSiteConfig = unstable_cache(readSiteConfig, ['google-sheets-site-config'], { revalidate: 600 });
+
+export async function getSiteConfig(): Promise<SiteConfig | null> {
+    try {
+        return await cachedSiteConfig();
+    } catch {
+        return NO_PROMO; // Sheet unreachable: no promo, as before
     }
 }
 
@@ -237,6 +255,7 @@ export interface Testimonial {
 
 export async function getTestimonials(): Promise<Testimonial[]> {
     try {
+        const { google } = await loadGoogle();
         const auth = new google.auth.GoogleAuth({
             credentials: {
                 client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
@@ -281,6 +300,7 @@ export async function getTestimonials(): Promise<Testimonial[]> {
 export async function saveTestimonial(data: { name: string; rating: number; message: string }): Promise<boolean> {
     if (isTestEnvironment()) return true; // test mode: nothing written to the Sheet
     try {
+        const { google } = await loadGoogle();
         const auth = new google.auth.GoogleAuth({
             credentials: {
                 client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
@@ -335,6 +355,7 @@ export interface GiftCard {
 
 export async function getGiftCard(code: string): Promise<GiftCard | null> {
     try {
+        const { google } = await loadGoogle();
         const auth = new google.auth.GoogleAuth({
             credentials: {
                 client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
@@ -395,6 +416,7 @@ export async function getGiftCard(code: string): Promise<GiftCard | null> {
 export async function redeemGiftCard(code: string): Promise<boolean> {
     if (isTestEnvironment()) return true; // test mode: nothing written to the Sheet
     try {
+        const { google } = await loadGoogle();
         const auth = new google.auth.GoogleAuth({
             credentials: {
                 client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
@@ -451,6 +473,7 @@ export async function createGiftCard(data: {
 }): Promise<boolean> {
     if (isTestEnvironment()) return true; // test mode: nothing written to the Sheet
     try {
+        const { google } = await loadGoogle();
         const auth = new google.auth.GoogleAuth({
             credentials: {
                 client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
