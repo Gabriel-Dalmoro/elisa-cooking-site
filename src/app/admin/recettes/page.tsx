@@ -839,6 +839,11 @@ export default function WeeklyRecipeAndVaultPage() {
                                         );
                                     })}
                                 </div>
+                                <p className="text-xs text-stone-500">
+                                    {(inspectedVaultRecipe.seasons || []).length
+                                        ? 'Vos clients peuvent redemander ce plat pendant ces saisons (et les semaines de transition).'
+                                        : 'Sans saison cochée, vos clients peuvent le redemander à la même période de l’année (6 semaines avant ou après).'}
+                                </p>
                                 <StorageFields
                                     freezable={inspectedVaultRecipe.freezable}
                                     fridgeDays={inspectedVaultRecipe.fridgeDays}

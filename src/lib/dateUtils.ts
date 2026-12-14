@@ -237,15 +237,68 @@ export function getWeekStartForDate(dateIso: string): string {
 export type Season = 'printemps' | 'ete' | 'automne' | 'hiver';
 
 /**
- * Season of a date "YYYY-MM-DD" (by month: Sept–Nov autumn, Dec–Feb winter, Mar–May spring, Jun–Aug summer).
- * Elisa only cooks seasonal produce, so past recipes offered to clients come from the same season.
+ * Seasons follow the calendar (spring 20 March, summer 21 June, autumn 22 September, winter 21 December),
+ * but produce doesn't switch overnight: for 3 weeks on each side of a change, both seasons are « in play »
+ * (early December = end of autumn and start of winter).
  */
+const SEASON_STARTS: { season: Season; month: number; day: number }[] = [
+    { season: 'printemps', month: 3, day: 20 },
+    { season: 'ete', month: 6, day: 21 },
+    { season: 'automne', month: 9, day: 22 },
+    { season: 'hiver', month: 12, day: 21 }
+];
+const OVERLAP_DAYS = 21;
+// Same time of year (any year): a past dish cooked within this many days of today's date in the year
+const SAME_TIME_DAYS = 42;
+
+/** Day of the year (1-365) of "YYYY-MM-DD", on a common year so every year lines up. */
+function dayOfYear(dateIso: string): number {
+    const m = parseInt(dateIso.slice(5, 7), 10);
+    const d = Math.min(parseInt(dateIso.slice(8, 10), 10), m === 2 ? 28 : 31);
+    return Math.round((Date.UTC(2001, m - 1, d) - Date.UTC(2001, 0, 1)) / 86400000) + 1;
+}
+
+/** Days between two dates' places in the year, going round New Year (0-182). */
+export function daysApartInYear(a: string, b: string): number {
+    const diff = Math.abs(dayOfYear(a) - dayOfYear(b));
+    return Math.min(diff, 365 - diff);
+}
+
+/** The main season of a date. */
 export function seasonOf(dateIso: string): Season {
-    const month = parseInt(dateIso.slice(5, 7), 10);
-    if (month >= 3 && month <= 5) return 'printemps';
-    if (month >= 6 && month <= 8) return 'ete';
-    if (month >= 9 && month <= 11) return 'automne';
-    return 'hiver';
+    const doy = dayOfYear(dateIso);
+    let current: Season = 'hiver';
+    for (const s of SEASON_STARTS) if (doy >= dayOfYear(`2001-${String(s.month).padStart(2, '0')}-${String(s.day).padStart(2, '0')}`)) current = s.season;
+    return current;
+}
+
+/** The season(s) in play on a date: one, or two around a change of season. */
+export function seasonsInPlay(dateIso: string): Season[] {
+    const doy = dayOfYear(dateIso);
+    for (let i = 0; i < SEASON_STARTS.length; i++) {
+        const s = SEASON_STARTS[i];
+        const start = dayOfYear(`2001-${String(s.month).padStart(2, '0')}-${String(s.day).padStart(2, '0')}`);
+        const diff = Math.abs(doy - start);
+        if (Math.min(diff, 365 - diff) <= OVERLAP_DAYS) {
+            const before = SEASON_STARTS[(i + SEASON_STARTS.length - 1) % SEASON_STARTS.length].season;
+            return [before, s.season];
+        }
+    }
+    return [seasonOf(dateIso)];
+}
+
+/**
+ * Can a dish cooked the week of `cookedIso` be offered again the week of `forIso`?
+ * - Elisa tagged its seasons in the recipe bank → one of them must be in play;
+ * - otherwise → it was cooked at about the same time of year (6 weeks either side, any year),
+ *   so a summer dish never comes back in winter, but late-autumn dishes stay offered in early winter.
+ */
+export function isSeasonalAgain(forIso: string, cookedIso: string, taggedSeasons?: Season[] | null): boolean {
+    if (taggedSeasons && taggedSeasons.length > 0) {
+        const inPlay = seasonsInPlay(forIso);
+        return taggedSeasons.some(s => inPlay.includes(s));
+    }
+    return daysApartInYear(forIso, cookedIso) <= SAME_TIME_DAYS;
 }
 
 /** « cet automne », « cet hiver »… for client-facing text. */
@@ -263,6 +316,18 @@ export const SEASON_OF_PHRASE: Record<Season, string> = {
     automne: 'de l’automne',
     hiver: 'de l’hiver'
 };
+
+// « fin d'hiver », « début de printemps »
+const OF_SEASON: Record<Season, string> = { printemps: 'de printemps', ete: 'd’été', automne: 'd’automne', hiver: 'd’hiver' };
+
+/** Client-facing words for a week: « cet automne » / « de l'automne », or between two seasons « en ce moment » / « de saison ». */
+export function seasonPhrases(dateIso: string): { seasonPhrase: string; seasonOfPhrase: string } {
+    const inPlay = seasonsInPlay(dateIso);
+    if (inPlay.length === 1) return { seasonPhrase: SEASON_PHRASE[inPlay[0]], seasonOfPhrase: SEASON_OF_PHRASE[inPlay[0]] };
+    // « de fin d'automne et début d'hiver »
+    const [from, to] = inPlay;
+    return { seasonPhrase: 'à cette période de l’année', seasonOfPhrase: `de fin ${OF_SEASON[from]} et début ${OF_SEASON[to]}` };
+}
 
 export interface MonthGrid {
     year: number;
