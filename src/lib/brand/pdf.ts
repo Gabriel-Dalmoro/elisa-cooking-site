@@ -30,6 +30,12 @@ function fontBytes(file: string): Buffer {
     return b;
 }
 
+/**
+ * pdf-lib reads an image from the start of its memory block, ignoring where the bytes really begin
+ * (a Buffer can share a bigger block, as on Vercel) → « SOI not found in JPEG ». Always hand it its own copy.
+ */
+export const ownBytes = (b: Uint8Array): Uint8Array => Uint8Array.from(b);
+
 /** A new PDF with the brand fonts and the logo ready. */
 export async function brandDocument(title: string, author: string): Promise<{ doc: PDFDocument; f: Fonts; logo: PDFImage }> {
     const doc = await PDFDocument.create();
@@ -41,7 +47,7 @@ export async function brandDocument(title: string, author: string): Promise<{ do
     const [serif, serifBold, serifItalic, sans, sansMedium, sansSemi, sansBold] = await Promise.all([
         embed('serif'), embed('serifBold'), embed('serifItalic'), embed('sans'), embed('sansMedium'), embed('sansSemi'), embed('sansBold')
     ]);
-    const logo = await doc.embedJpg(Buffer.from(LOGO_JPEG_BASE64, 'base64'));
+    const logo = await doc.embedJpg(ownBytes(Buffer.from(LOGO_JPEG_BASE64, 'base64')));
     return { doc, f: { serif, serifBold, serifItalic, sans, sansMedium, sansSemi, sansBold }, logo };
 }
 

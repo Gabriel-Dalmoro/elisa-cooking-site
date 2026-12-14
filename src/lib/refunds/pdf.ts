@@ -1,7 +1,7 @@
 import { PDFDocument, PDFImage, PDFPage, type RGB } from 'pdf-lib';
 import type { Refund, RefundSettings } from '../db/refunds';
 import { KIND_LABEL, KIND_ORDER, type GuideDish, type GuideWeek } from './reheat';
-import { A4, brandDocument, brandFooter, brandHeader, brandTitle, C, clean, label, labelWidth, M, pill, roundRect, W, wrap, type Fonts } from '../brand/pdf';
+import { A4, brandDocument, brandFooter, brandHeader, brandTitle, C, ownBytes, clean, label, labelWidth, M, pill, roundRect, W, wrap, type Fonts } from '../brand/pdf';
 import { BRAND } from '../brand/tokens';
 
 /**
@@ -175,7 +175,7 @@ async function letter(refund: Refund, s: RefundSettings, k: number) {
 }
 
 async function receiptPage(doc: PDFDocument, f: Fonts, logo: PDFImage, p: ReceiptPhoto, refund: Refund, i: number, count: number) {
-    const img = await doc.embedJpg(p.jpeg);
+    const img = await doc.embedJpg(ownBytes(p.jpeg));
     const page = doc.addPage(A4);
     const y = brandHeader(page, f, logo, `Ticket de caisse${count > 1 ? ` ${i + 1} / ${count}` : ''}`, `Séance du ${frDate(refund.sessionDate)}`);
     const t = brandTitle(page, f, y, p.shop || `Ticket ${i + 1}`, `${euros(p.amount)} · ${refund.clientName}`, 18);

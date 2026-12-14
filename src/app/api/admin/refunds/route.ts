@@ -5,14 +5,12 @@ import { getClientById } from '@/lib/db/clients';
 import { getRefundSettings, listRefundRows, missingSettings, saveRefund, saveRefundSettings, type ReceiptInput } from '@/lib/db/refunds';
 import { todayParis } from '@/lib/db/booking';
 import { isTestEnvironment } from '@/lib/testMode';
-import { getMailAccount } from '@/lib/mail/outbox';
-import { mailLive } from '@/lib/features';
 
 /**
  * Grocery refunds (Elisa only).
  * GET → sessions of the last weeks with their refund, the document's details (bank…)
  * PUT { settings } → saves the details shown on the document
- * POST { sessionId, receipts: [{ id?, shop, amount, photo? }], recipients: [], pastryAmount, travelAmount }
+ * POST { sessionId, receipts: [{ id?, shop, amount, photo? }], pastryAmount, travelAmount }
  *   → saves the refund and its receipts (photo: a JPEG data URL, already made small by the browser;
  *     an existing receipt without a new photo keeps its own)
  */
@@ -23,11 +21,8 @@ export async function GET() {
     if (denied) return denied;
     try {
         const today = todayParis();
-        const [settings, list, account] = await Promise.all([getRefundSettings(), listRefundRows(today), getMailAccount().catch(() => null)]);
-        return NextResponse.json({
-            today, testMode: isTestEnvironment(), mailLive: mailLive(), sendConfigured: Boolean(account && !account.lastError), sendFrom: account?.email || null,
-            settings, missing: missingSettings(settings), ...list
-        });
+        const [settings, list] = await Promise.all([getRefundSettings(), listRefundRows(today)]);
+        return NextResponse.json({ today, testMode: isTestEnvironment(), settings, missing: missingSettings(settings), ...list });
     } catch (e) {
         return err(e, 500);
     }
@@ -52,7 +47,6 @@ const amount = (v: unknown): number | null => {
     return Number.isFinite(n) && n >= 0 && n < 100000 ? n : NaN;
 };
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const JPEG = 'data:image/jpeg;base64,';
 
 export async function POST(req: NextRequest) {
@@ -79,15 +73,13 @@ export async function POST(req: NextRequest) {
             }
             receipts.push({ id: typeof r.id === 'string' && !r.id.startsWith('legacy-') && !r.id.startsWith('new-') ? r.id : undefined, shop: typeof r.shop === 'string' ? r.shop.slice(0, 80) : '', amount: a, photo });
         }
-        const recipients = (Array.isArray(body.recipients) ? body.recipients : [])
-            .filter((e: unknown): e is string => typeof e === 'string').map((e: string) => e.trim().toLowerCase()).filter((e: string) => EMAIL.test(e));
         const client = session.clientId ? await getClientById(session.clientId) : null;
 
         const refund = await saveRefund({
             sessionId: session.id,
             clientId: session.clientId,
             clientName: client?.name || session.clientName,
-            recipients: [...new Set<string>(recipients)].slice(0, 6),
+            recipients: client?.email ? [client.email] : [], // shown on the PDF as the client's contact
             sessionDate: session.dateIso,
             receipts,
             pastryAmount: pastry,

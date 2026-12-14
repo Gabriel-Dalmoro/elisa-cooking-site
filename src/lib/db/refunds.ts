@@ -65,7 +65,6 @@ export interface RefundRow {
     clientEmail: string;
     assignedTo: string | null;
     refund: Refund | null;
-    defaultRecipients: string[]; // last addresses used for this client, else their e-mail
 }
 
 interface DbRefund {
@@ -179,9 +178,6 @@ export async function listRefundRows(todayIso: string, days = 45): Promise<{ row
     const refunds = await withReceipts((refundsRes.data as DbRefund[]).map(toRefund).filter(r => !(live && r.isTest)));
     const bySession = new Map(refunds.filter(r => r.sessionId).map(r => [r.sessionId!, r]));
     const clientById = new Map(clients.map(c => [c.id, c]));
-    // Newest first: the first refund seen for a client gives the addresses to suggest
-    const lastRecipients = new Map<string, string[]>();
-    for (const r of refunds) if (r.clientId && r.recipients.length && !lastRecipients.has(r.clientId)) lastRecipients.set(r.clientId, r.recipients);
 
     const rows: RefundRow[] = sessions
         .filter(s => s.clientId) // calendar events matching no client: nothing to ask back
@@ -190,8 +186,7 @@ export async function listRefundRows(todayIso: string, days = 45): Promise<{ row
             return {
                 sessionId: s.id, sessionDate: s.dateIso, timeSlot: s.timeSlot, clientId: s.clientId,
                 clientName: c?.name || s.clientName, clientEmail: c?.email || '', assignedTo: s.assignedTo ?? null,
-                refund: bySession.get(s.id) || null,
-                defaultRecipients: lastRecipients.get(s.clientId) || (c?.email ? [c.email] : [])
+                refund: bySession.get(s.id) || null
             };
         })
         .reverse();
@@ -205,17 +200,6 @@ export async function getRefund(id: string): Promise<Refund | null> {
     const { data, error } = await db().from('grocery_refunds').select('*').eq('id', id).maybeSingle();
     if (error) throw new Error(explain(error.message));
     return data ? (await withReceipts([toRefund(data as DbRefund)]))[0] : null;
-}
-
-/** Who to send to by default: the addresses used last time for this client, else their e-mail. */
-export async function defaultRecipients(clientId: string, clientEmail: string): Promise<string[]> {
-    if (clientId) {
-        const { data } = await db().from('grocery_refunds').select('recipients').eq('client_id', clientId)
-            .order('session_date', { ascending: false }).limit(1);
-        const last = (data as { recipients?: string[] }[] | null)?.[0]?.recipients;
-        if (last?.length) return last;
-    }
-    return clientEmail ? [clientEmail] : [];
 }
 
 /** « COURSES-SIMPSON-0112 »: what the client writes on the transfer, so Elisa recognises it. */
@@ -357,18 +341,11 @@ export async function refundsForSessions(sessionIds: string[]): Promise<Record<s
     }]));
 }
 
-/** Who the refund goes to (husband and wife…). Remembered as the suggestion for this client. */
-export async function setRefundRecipients(id: string, recipients: string[]): Promise<string[]> {
-    const clean = [...new Set(recipients.map(e => e.trim().toLowerCase()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))].slice(0, 6);
-    const { error } = await db().from('grocery_refunds').update({ recipients: clean, client_email: clean[0] || null, updated_at: new Date().toISOString() }).eq('id', id);
-    if (error) throw new Error(/recipients/.test(error.message) ? 'Lancez la migration 016 dans Supabase.' : explain(error.message));
-    return clean;
-}
-
 /** Refunds sent but not paid back after `days` days (to remind the client). */
 export async function listUnpaidRefunds(days: number): Promise<Refund[]> {
     const before = new Date(Date.now() - days * 86400000).toISOString();
-    const { data, error } = await db().from('grocery_refunds').select('*').eq('status', 'sent').lte('sent_at', before).order('sent_at').limit(10);
+    // Not paid yet (the chef sends the PDF herself, so « ready » and « sent » both wait for the transfer)
+    const { data, error } = await db().from('grocery_refunds').select('*').in('status', ['draft', 'sent']).lte('created_at', before).order('created_at').limit(10);
     if (error || !data) return [];
     const live = !isTestEnvironment();
     return (data as DbRefund[]).map(toRefund).filter(r => !(live && r.isTest));
