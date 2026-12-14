@@ -1,7 +1,7 @@
 import { PDFDocument, PDFImage, PDFPage, type RGB } from 'pdf-lib';
 import type { Refund, RefundSettings } from '../db/refunds';
 import { KIND_LABEL, KIND_ORDER, type GuideDish, type GuideWeek } from './reheat';
-import { A4, brandDocument, brandFooter, brandHeader, brandTitle, C, ownBytes, clean, label, labelWidth, M, pill, roundRect, W, wrap, type Fonts } from '../brand/pdf';
+import { A4, brandDocument, brandFooter, brandHeader, brandTitle, C, ownBytes, clean, label, M, roundRect, W, wrap, type Fonts } from '../brand/pdf';
 import { BRAND } from '../brand/tokens';
 
 /**
@@ -207,121 +207,131 @@ export interface GuideInput {
     dishes: GuideDish[];
 }
 
-/** « Guide de réchauffage & dégustation »: Elisa's layout (her weekly PDFs), in the brand. */
+/** « (Recommandé) » is stored in the first method's name; the guide shows it as a small « conseillé ». */
+export const methodName = (label: string) => label.replace(/\s*\((recommandé|conseillé)\)\s*$/i, '').trim();
+export const isRecommended = (label: string) => /\((recommandé|conseillé)\)\s*$/i.test(label);
+
+/** One line of facts under a dish: how long it keeps, freezing, « eat it first ». */
+export function dishFacts(d: Pick<GuideDish, 'fridgeText' | 'freezable' | 'freezeText'>): string[] {
+    const facts: string[] = [];
+    if (d.fridgeText) facts.push(`${d.fridgeText} au frigo`);
+    if (d.freezable === true) facts.push(`Se congèle${d.freezeText ? ` (${d.freezeText})` : ''}`);
+    if (d.freezable === false) facts.push(`Ne se congèle pas${d.freezeText ? ` (${d.freezeText})` : ''}`);
+    return facts;
+}
+
+/**
+ * « Guide de réchauffage & dégustation », in the brand: easy to read, like a page of a cookbook.
+ * No boxes: the chef's tip, then each dish with one line of facts and its ways to reheat, all
+ * written the same way (the recommended one simply says « conseillé »), separated by fine lines.
+ */
 export async function buildGuidePdf(input: GuideInput): Promise<Uint8Array> {
     const { doc, f, logo } = await brandDocument(`Guide de réchauffage & dégustation – ${input.subtitle}`, input.settings.signatureName || BRAND.name);
     let page = doc.addPage(A4);
     let y = brandHeader(page, f, logo, 'Guide de réchauffage', input.detail);
     y = brandTitle(page, f, y, 'Réchauffage & dégustation', input.subtitle, 24);
-    y -= 12;
-    const room = (h: number) => { if (y - h < M + 14) { page = doc.addPage(A4); y = A4[1] - M; } };
+    y -= 14;
+    const room = (h: number) => { if (y - h < M + 20) { page = doc.addPage(A4); y = A4[1] - M; } };
+    const hairline = (at: number) => page.drawLine({ start: { x: M, y: at }, end: { x: M + W, y: at }, thickness: 0.5, color: C.line });
 
-    // « En direct de la cuisine : Le Conseil de la Cheffe »
+    /** Words wrapped to a width, the first line leaving room for a bold « Title : ». */
+    const lines = (text: string, size: number, width: number, firstIndent = 0) => {
+        const out: string[] = [];
+        let line = '';
+        for (const word of clean(text, f.sans).split(/ +/)) {
+            const t = line ? `${line} ${word}` : word;
+            if (f.sans.widthOfTextAtSize(t, size) > width - (out.length ? 0 : firstIndent) && line) { out.push(line); line = word; } else line = t;
+        }
+        out.push(line);
+        return out;
+    };
+
+    // « Le Conseil de la Cheffe »: the week's few words, set like an introduction
     const tips = input.week.tips.filter(t => t.title || t.text);
     if (tips.length) {
-        const size = 9.5, inner = W - 36;
-        const greet = input.week.greeting ? wrap(`« ${input.week.greeting} »`, size + 0.5, f.serifItalic, inner) : [];
+        const size = 10, lh = 15;
+        const greet = input.week.greeting ? wrap(input.week.greeting, 11, f.serifItalic, W) : [];
         const items = tips.map(t => {
             const head = t.title ? `${clean(t.title, f.sansSemi)} : ` : '';
             const hw = f.sansSemi.widthOfTextAtSize(head, size);
-            const lines: string[] = [];
-            let line = '';
-            for (const word of clean(t.text, f.sans).split(/ +/)) {
-                const tt = line ? `${line} ${word}` : word;
-                if (f.sans.widthOfTextAtSize(tt, size) > inner - 12 - (lines.length ? 0 : hw) && line) { lines.push(line); line = word; } else line = tt;
-            }
-            lines.push(line);
-            return { head, hw, lines };
+            return { head, hw, lines: lines(t.text, size, W - 14, hw) };
         });
-        const h = 30 + greet.length * 14 + items.reduce((s, it) => s + it.lines.length * 14 + 5, 0);
-        room(h);
-        roundRect(page, M, y, W, h, 14, { fill: C.greenSoft, border: C.greenLine });
-        label(page, 'En direct de la cuisine', M + 18, y - 17, f.sansSemi, 7, C.green, 0.9);
-        page.drawText('Le Conseil de la Cheffe', { x: M + 18 + labelWidth('En direct de la cuisine', f.sansSemi, 7, 0.9) + 8, y: y - 18, size: 12, font: f.serif, color: C.green });
-        let ty = y - 36;
-        for (const l of greet) { page.drawText(l, { x: M + 18, y: ty, size: size + 0.5, font: f.serifItalic, color: C.body }); ty -= 14; }
+        room(30 + greet.length * 16 + items.reduce((h, it) => h + it.lines.length * lh + 4, 0));
+        label(page, 'Le conseil de la cheffe', M, y - 8, f.sansBold, 8, C.rose, 1.4);
+        y -= 26;
+        for (const l of greet) { page.drawText(l, { x: M, y, size: 11, font: f.serifItalic, color: C.ink }); y -= 16; }
+        y -= 4;
         for (const it of items) {
-            page.drawCircle({ x: M + 21, y: ty + 3.2, size: 1.8, color: C.green });
+            page.drawCircle({ x: M + 3, y: y + 3.3, size: 1.7, color: C.rose });
             it.lines.forEach((l, i) => {
-                if (i === 0 && it.head) page.drawText(it.head, { x: M + 30, y: ty, size, font: f.sansSemi, color: C.ink });
-                page.drawText(l, { x: M + 30 + (i === 0 ? it.hw : 0), y: ty, size, font: f.sans, color: C.body });
-                ty -= 14;
+                if (i === 0 && it.head) page.drawText(it.head, { x: M + 14, y, size, font: f.sansSemi, color: C.ink });
+                page.drawText(l, { x: M + 14 + (i === 0 ? it.hw : 0), y, size, font: f.sans, color: C.body });
+                y -= lh;
             });
-            ty -= 5;
+            y -= 4;
         }
-        y -= h + 22;
+        y -= 12;
     }
 
-    // The dishes, by kind, numbered. A card is measured first: a heading never stays alone at the bottom.
-    const size = 9.5, pad = 14, inner = W - 2 * pad;
-    const measure = (d: GuideDish, num: number) => {
-        const title = wrap(`${num}. ${d.name}`, 12.5, f.serif, inner);
-        const badges: { t: string; fill: RGB; text: RGB; border: RGB }[] = [];
-        if (d.fridgeText) badges.push({ t: `DLC · ${d.fridgeText} au frigo`, fill: C.soft, text: C.body, border: C.line });
-        if (d.freezable === true) badges.push({ t: `Congélable${d.freezeText ? ` · ${d.freezeText}` : ''}`, fill: C.blueSoft, text: C.blue, border: C.blueLine });
-        if (d.freezable === false) badges.push({ t: `Non congélable${d.freezeText ? ` · ${d.freezeText}` : ''}`, fill: C.amberSoft, text: C.amber, border: C.amberLine });
-        if (d.warning) badges.push({ t: d.warning, fill: C.amberSoft, text: C.amber, border: C.amberLine });
+    // The dishes, by kind. Each is measured first, so a dish never breaks across two pages.
+    const nameW = 118, textX = M + nameW + 14, textW = W - nameW - 14, size = 9.8, lh = 14.5;
+    const measure = (d: GuideDish) => {
+        const title = wrap(d.name, 13.5, f.serif, W);
+        const facts = dishFacts(d).join('   ·   ');
         const methods = d.methods.map(m => {
-            const head = m.label ? `${clean(m.label, f.sansSemi)} : ` : '';
-            const hw = f.sansSemi.widthOfTextAtSize(head, size);
-            const lines: string[] = [];
-            let line = '';
-            for (const word of clean(m.text, f.sans).split(/ +/)) {
-                const tt = line ? `${line} ${word}` : word;
-                if (f.sans.widthOfTextAtSize(tt, size) > inner - 22 - (lines.length ? 0 : hw) && line) { lines.push(line); line = word; } else line = tt;
-            }
-            lines.push(line);
-            return { head, hw, lines, h: lines.length * 13.5 + 12 };
+            const name = wrap(methodName(m.label) || 'Réchauffage', size, f.sansSemi, nameW);
+            const text = lines(m.text, size, textW);
+            const tag = isRecommended(m.label);
+            return { name, text, tag, h: Math.max(text.length, name.length + (tag ? 1 : 0)) * lh + 6 };
         });
-        const h = pad + title.length * 16 + (badges.length ? 22 : 4) + methods.reduce((s, m) => s + m.h + 5, 0) + pad - 5;
-        return { title, badges, methods, h };
+        const h = title.length * 18 + (facts || d.warning ? 18 : 2) + 8 + methods.reduce((t, m) => t + m.h, 0) + 18;
+        return { d, title, facts, methods, h };
     };
     const draw = (c: ReturnType<typeof measure>) => {
-        roundRect(page, M, y, W, c.h, 14, { fill: C.white, border: C.line });
-        let cy = y - pad - 11;
-        for (const l of c.title) { page.drawText(l, { x: M + pad, y: cy, size: 12.5, font: f.serif, color: C.ink }); cy -= 16; }
-        if (c.badges.length) {
-            let bx = M + pad;
-            for (const b of c.badges) bx += pill(page, b.t, bx, cy + 9, f.sansSemi, { fill: b.fill, text: b.text, border: b.border }, 6.8) + 5;
-            cy -= 20;
-        } else cy -= 2;
-        c.methods.forEach((m, i) => {
-            const top = cy + 9;
-            roundRect(page, M + pad, top, inner, m.h, 9, { fill: i === 0 ? C.roseSoft : C.cream });
-            page.drawRectangle({ x: M + pad, y: top - m.h + 6, width: 2.4, height: m.h - 12, color: i === 0 ? C.rose : C.line });
-            let my = top - 8.5 - size + 1;
-            m.lines.forEach((l, j) => {
-                if (j === 0 && m.head) page.drawText(m.head, { x: M + pad + 12, y: my, size, font: f.sansSemi, color: C.ink });
-                page.drawText(l, { x: M + pad + 12 + (j === 0 ? m.hw : 0), y: my, size, font: f.sans, color: C.body });
-                my -= 13.5;
-            });
-            cy -= m.h + 5;
-        });
-        y -= c.h + 10;
+        for (const l of c.title) { page.drawText(l, { x: M, y: y - 13, size: 13.5, font: f.serif, color: C.ink }); y -= 18; }
+        if (c.facts || c.d.warning) {
+            let x = M;
+            const fs = 8.8, fy = y - 11;
+            if (c.facts) { const t = clean(c.facts, f.sans); page.drawText(t, { x, y: fy, size: fs, font: f.sans, color: C.muted }); x += f.sans.widthOfTextAtSize(t, fs); }
+            if (c.d.warning) {
+                const t = clean(`${c.facts ? '   ·   ' : ''}${c.d.warning}`, f.sansSemi);
+                page.drawText(t, { x, y: fy, size: fs, font: f.sansSemi, color: C.roseDeep });
+            }
+            y -= 18;
+        } else y -= 2;
+        y -= 8;
+        for (const m of c.methods) {
+            let ny = y - size;
+            for (const l of m.name) { page.drawText(l, { x: M, y: ny, size, font: f.sansSemi, color: C.ink }); ny -= lh; }
+            if (m.tag) page.drawText('conseillé', { x: M, y: ny, size: 8, font: f.sansMedium, color: C.rose });
+            let ty = y - size;
+            for (const l of m.text) { page.drawText(l, { x: textX, y: ty, size, font: f.sans, color: C.body }); ty -= lh; }
+            y -= m.h;
+        }
+        y -= 4;
+        hairline(y);
+        y -= 14;
     };
-    let n = 0;
     for (const kind of KIND_ORDER) {
         const list = input.dishes.filter(d => d.kind === kind);
         if (!list.length) continue;
-        const cards = list.map(d => measure(d, ++n));
-        room(28 + cards[0].h + 10);
-        const lw = label(page, KIND_LABEL[kind], M, y - 10, f.sansBold, 8.5, C.rose, 1.4);
-        page.drawLine({ start: { x: M + lw + 10, y: y - 7 }, end: { x: M + W, y: y - 7 }, thickness: 0.8, color: C.roseLine });
-        y -= 26;
-        for (const c of cards) { room(c.h + 10); draw(c); }
-        y -= 8;
+        const cards = list.map(measure);
+        room(30 + cards[0].h);
+        const lw = label(page, KIND_LABEL[kind], M, y - 10, f.sansBold, 8, C.rose, 1.4);
+        page.drawLine({ start: { x: M + lw + 10, y: y - 7 }, end: { x: M + W, y: y - 7 }, thickness: 0.6, color: C.roseLine });
+        y -= 30;
+        for (const c of cards) { room(c.h); draw(c); }
+        y -= 6;
     }
 
-    // « Toute l'équipe … vous souhaite … »
+    // « Toute l'équipe … vous souhaite … »: a few words to close, no frame
     if (input.closing) {
-        const lines = wrap(input.closing, 11.5, f.serifItalic, W - 48);
-        const h = 26 + lines.length * 16;
-        room(h);
-        roundRect(page, M, y, W, h, 14, { fill: C.roseSoft, border: C.roseLine });
-        let cy = y - 20;
-        for (const l of lines) {
-            page.drawText(l, { x: M + (W - f.serifItalic.widthOfTextAtSize(l, 11.5)) / 2, y: cy - 2, size: 11.5, font: f.serifItalic, color: C.roseDeep });
-            cy -= 16;
+        const cl = wrap(input.closing, 11.5, f.serifItalic, W - 60);
+        room(20 + cl.length * 17);
+        y -= 6;
+        for (const l of cl) {
+            page.drawText(l, { x: M + (W - f.serifItalic.widthOfTextAtSize(l, 11.5)) / 2, y: y - 11.5, size: 11.5, font: f.serifItalic, color: C.roseDeep });
+            y -= 17;
         }
     }
     brandFooter(doc, f, 'Guide de réchauffage & dégustation');

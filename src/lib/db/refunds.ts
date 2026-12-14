@@ -1,6 +1,7 @@
 import { getSupabaseAdmin } from '../supabase/admin';
 import { isTestEnvironment } from '../testMode';
 import { listSessions } from './sessions';
+import type { BookingSession } from '../types/cooking-ops';
 import { listClients } from './clients';
 import { BUSINESS_ID } from './booking';
 
@@ -138,8 +139,64 @@ export async function saveRefundSettings(s: Partial<RefundSettings>): Promise<vo
     if (error) throw new Error(explain(error.message));
 }
 
+/** A chef's own details on their documents (migration 023). The brand and the terms stay the business's. */
+export type CookDetails = Pick<RefundSettings, 'signatureName' | 'legalName' | 'phone' | 'contactEmail' | 'address' | 'iban' | 'bic'>;
+const COOK_KEYS: (keyof CookDetails)[] = ['signatureName', 'legalName', 'phone', 'contactEmail', 'address', 'iban', 'bic'];
+const needs023 = (m: string) => (/document_details/.test(m) ? 'Lancez la migration 023 dans Supabase.' : m);
+
+function cleanDetails(s: Partial<CookDetails>): CookDetails {
+    const v = (x: unknown, max = 300) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
+    return {
+        signatureName: v(s.signatureName), legalName: v(s.legalName), phone: v(s.phone, 40), contactEmail: v(s.contactEmail),
+        address: v(s.address), iban: v(s.iban, 50).toUpperCase().replace(/\s+/g, ' '), bic: v(s.bic, 20).toUpperCase()
+    };
+}
+
+export async function getChefDetails(userId: string): Promise<{ details: CookDetails; displayName: string; role: 'owner' | 'chef' } | null> {
+    const { data, error } = await db().from('staff').select('role, display_name, document_details').eq('user_id', userId).maybeSingle();
+    if (error) {
+        // Before migration 023: no details yet
+        const { data: d2 } = await db().from('staff').select('role, display_name').eq('user_id', userId).maybeSingle();
+        if (!d2) return null;
+        const r = d2 as { role: string; display_name: string | null };
+        return { details: cleanDetails({ signatureName: r.display_name || '' }), displayName: r.display_name || '', role: r.role === 'owner' ? 'owner' : 'chef' };
+    }
+    if (!data) return null;
+    const r = data as { role: string; display_name: string | null; document_details: Partial<CookDetails> | null };
+    const details = cleanDetails(r.document_details || {});
+    if (!details.signatureName) details.signatureName = r.display_name || '';
+    return { details, displayName: r.display_name || '', role: r.role === 'owner' ? 'owner' : 'chef' };
+}
+
+export async function saveChefDetails(userId: string, s: Partial<CookDetails>): Promise<void> {
+    const { error } = await db().from('staff').update({ document_details: cleanDetails(s) }).eq('user_id', userId).eq('role', 'chef');
+    if (error) throw new Error(needs023(error.message));
+}
+
+/**
+ * Whose details go on a session's refund: the chef who cooked it (their bank: they advanced the
+ * groceries), else the business's (Elisa). Never Elisa's bank on a chef's refund.
+ */
+export async function settingsForCook(assignedTo: string | null): Promise<{ settings: RefundSettings; chef: { userId: string; name: string } | null }> {
+    const business = await getRefundSettings();
+    if (!assignedTo) return { settings: business, chef: null };
+    const cook = await getChefDetails(assignedTo).catch(() => null);
+    if (!cook || cook.role === 'owner') return { settings: business, chef: null };
+    const own = Object.fromEntries(COOK_KEYS.map(k => [k, cook.details[k]])) as CookDetails;
+    return { settings: { ...business, ...own }, chef: { userId: assignedTo, name: cook.displayName } };
+}
+
+/** The refund of one session, if any. */
+export async function getRefundForSession(sessionId: string): Promise<Refund | null> {
+    const { data, error } = await db().from('grocery_refunds').select('*').eq('session_id', sessionId).maybeSingle();
+    if (error || !data) return null;
+    const r = toRefund(data as DbRefund);
+    if (r.isTest && !isTestEnvironment()) return null;
+    return (await withReceipts([r]))[0];
+}
+
 /** Can a document be sent? (bank details are the one thing it can't go without) */
-export function missingSettings(s: RefundSettings): string[] {
+export function missingSettings(s: Partial<Pick<RefundSettings, 'legalName' | 'iban'>>): string[] {
     const missing: string[] = [];
     if (!s.legalName) missing.push('le nom du titulaire du compte');
     if (!s.iban) missing.push('l’IBAN');
@@ -166,7 +223,7 @@ async function withReceipts(refunds: Refund[]): Promise<Refund[]> {
 }
 
 /** Sessions of the last `days` days up to today, newest first, each with its refund. */
-export async function listRefundRows(todayIso: string, days = 45): Promise<{ rows: RefundRow[]; others: Refund[] }> {
+export async function listRefundRows(todayIso: string, days = 45): Promise<{ rows: RefundRow[]; others: Refund[]; sessions: BookingSession[] }> {
     const from = new Date(Date.parse(`${todayIso}T12:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
     const [sessions, clients, refundsRes] = await Promise.all([
         listSessions(from, todayIso),
@@ -193,7 +250,7 @@ export async function listRefundRows(todayIso: string, days = 45): Promise<{ row
     // Refunds whose session is gone (deleted, re-synced): still listed so nothing is lost
     const known = new Set(rows.map(r => r.sessionId));
     const others = refunds.filter(r => !r.sessionId || !known.has(r.sessionId));
-    return { rows, others };
+    return { rows, others, sessions };
 }
 
 export async function getRefund(id: string): Promise<Refund | null> {

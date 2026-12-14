@@ -1,6 +1,6 @@
 'use client';
 
-/** What « Après la séance » and its dialogs share: types, formatting. */
+/** What « Après la séance » and the ticket dialog share: types, formatting. */
 
 export type Status = 'draft' | 'sent' | 'paid';
 export interface Receipt { id: string; shop: string; amount: number; hasPhoto: boolean }
@@ -10,15 +10,9 @@ export interface Refund {
     hasReceipt: boolean; receipts: Receipt[]; recipients: string[];
     status: Status; sentAt: string | null; paidAt: string | null; pdfDownloadedAt: string | null; isTest: boolean;
 }
-export interface Settings { businessName: string; legalName: string; signatureName: string; address: string; phone: string; contactEmail: string; iban: string; bic: string; terms: string }
 export interface Row {
     sessionId: string; sessionDate: string; timeSlot: string; clientId: string; clientName: string; clientEmail: string;
     assignedTo: string | null; refund: Refund | null;
-}
-/** « Après la séance »: groceries = this business does its clients' groceries (refunds shown). */
-export interface Data {
-    today: string; testMode: boolean; owner: boolean; groceries: boolean;
-    settings: Settings | null; missing: string[]; rows: Row[]; others: Refund[];
 }
 
 export const euros = (n: number) => `${n.toFixed(2).replace('.', ',')} €`;

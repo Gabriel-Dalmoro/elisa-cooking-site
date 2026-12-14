@@ -91,7 +91,7 @@ export function computeTodo(input: TodoInput): TodoItem[] {
                 icon: 'receipt',
                 title: one ? `Ajouter le ticket de ${firstName(nameOf(one))}` : `Ajouter les tickets de ${list(noTicket.map(s => firstName(nameOf(s))))}`,
                 detail: one ? `Séance ${when(one.dateIso, today)}${one.dateIso === today ? ` · ${one.timeSlot.toLowerCase()}` : ''}` : `${noTicket.length} séances depuis ${when(oldest, today)}`,
-                href: one ? `/admin/apres-seance?session=${encodeURIComponent(one.id)}` : '/admin/apres-seance',
+                href: one ? `/admin/apres-seance/${encodeURIComponent(one.id)}` : '/admin/apres-seance',
                 action: one ? 'Ajouter' : 'Ouvrir'
             });
         }
@@ -103,7 +103,7 @@ export function computeTodo(input: TodoInput): TodoItem[] {
                 icon: 'euro',
                 title: `Relancer ${firstName(r.clientName)}`,
                 detail: `${r.total.toFixed(2).replace('.', ',')} € de courses, pas encore remboursé (séance il y a ${days} jours)`,
-                href: r.sessionId ? `/admin/apres-seance?session=${encodeURIComponent(r.sessionId)}` : '/admin/apres-seance',
+                href: r.sessionId ? `/admin/apres-seance/${encodeURIComponent(r.sessionId)}` : '/admin/apres-seance',
                 action: 'Voir'
             });
         }
@@ -148,8 +148,8 @@ export function computeTodo(input: TodoInput): TodoItem[] {
                 urgency: 58,
                 icon: 'flame',
                 title: `${count} plat${count > 1 ? 's' : ''} à vérifier dans le guide de réchauffage`,
-                detail: 'Pour le guide que vos clients reçoivent après la séance',
-                href: `/admin/apres-seance?onglet=guide&week=${week}`,
+                detail: 'De nouveaux plats cette semaine : un coup d’œil dans « Après la séance »',
+                href: '/admin/apres-seance',
                 action: 'Vérifier'
             });
         }

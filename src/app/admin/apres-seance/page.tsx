@@ -1,163 +1,93 @@
 'use client';
 
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Check, ChevronLeft, ChevronRight, Loader2, Settings2 } from 'lucide-react';
+import { AlertCircle, Check, ChevronRight, Landmark, Loader2 } from 'lucide-react';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { useToast } from '@/components/admin/useToast';
-import { useConfirm } from '@/components/admin/useConfirm';
-import TicketDialog from '@/components/admin/refunds/TicketDialog';
-import { SettingsDialog } from '@/components/admin/refunds/SettingsDialog';
-import SessionDocs from '@/components/admin/apres/SessionDocs';
-import GuideEditor from '@/components/admin/apres/GuideEditor';
-import { dayLabel, euros, type Data, type Refund, type Row } from '@/components/admin/refunds/shared';
+import DetailsDialog from '@/components/admin/apres/DetailsDialog';
+import { euros, type Refund, type Row } from '@/components/admin/refunds/shared';
 
-const PAGE = 6;
-
-function Pager({ page, count, onPage }: { page: number; count: number; onPage: (p: number) => void }) {
-    const pages = Math.ceil(count / PAGE);
-    if (pages <= 1) return null;
-    return (
-        <div className="flex items-center justify-between px-1 pt-1">
-            <span className="t-meta">{page * PAGE + 1}–{Math.min(count, (page + 1) * PAGE)} sur {count}</span>
-            <span className="flex items-center gap-1">
-                <button type="button" aria-label="Précédents" disabled={page === 0} onClick={() => onPage(page - 1)}
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-stone-600 hover:bg-stone-100 disabled:text-stone-300 disabled:hover:bg-transparent"><ChevronLeft className="w-4 h-4" /></button>
-                <span className="text-xs font-semibold text-stone-500 tabular-nums w-10 text-center">{page + 1} / {pages}</span>
-                <button type="button" aria-label="Suivants" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-stone-600 hover:bg-stone-100 disabled:text-stone-300 disabled:hover:bg-transparent"><ChevronRight className="w-4 h-4" /></button>
-            </span>
-        </div>
-    );
+type ListRow = Row & { dishes: number; toCheck: number };
+interface Data {
+    today: string; days: number; owner: boolean; groceries: boolean; testMode: boolean;
+    missing: string[]; rows: ListRow[]; others: Refund[];
 }
 
-/** A refund whose session is no longer in the calendar, shown like a session. */
-const rowOfRefund = (refund: Refund): Row => ({
-    sessionId: refund.sessionId || '', sessionDate: refund.sessionDate, timeSlot: '', clientId: '',
-    clientName: refund.clientName, clientEmail: refund.clientEmail, assignedTo: null, refund
-});
-
-/** Where a session stands, in two words. */
-function StatusPill({ row, groceries }: { row: Row; groceries: boolean }) {
-    const base = 'shrink-0 text-xs font-semibold rounded-full px-2.5 py-1 whitespace-nowrap';
-    if (!groceries) return <span className={`${base} bg-stone-100 text-stone-600`}>Guide prêt</span>;
-    if (!row.refund) return <span className={`${base} bg-rose-50 text-[#E1567A]`}>Ticket à ajouter</span>;
-    if (row.refund.status === 'paid') return <span className={`${base} bg-emerald-50 text-emerald-700 flex items-center gap-1`}><Check className="w-3 h-3" /> Remboursé</span>;
-    return <span className={`${base} bg-amber-50 text-amber-800`}>À rembourser · {euros(row.refund.total)}</span>;
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+function when(iso: string, today: string) {
+    if (iso === today) return 'Aujourd’hui';
+    if (iso === addDays(today, -1)) return 'Hier';
+    const s = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
+    return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+/** What's left for this session, in two or three words. Nothing left: a quiet tick. */
+function nextStep(r: ListRow, groceries: boolean): { text: string; tone: 'amber' | 'rose' | 'stone' | 'done' } {
+    if (r.toCheck > 0) return { text: r.toCheck === 1 ? '1 plat à vérifier' : `${r.toCheck} plats à vérifier`, tone: 'amber' };
+    if (groceries && !r.refund) return { text: 'Ticket à ajouter', tone: 'rose' };
+    if (groceries && r.refund && r.refund.status !== 'paid') return { text: `${euros(r.refund.total)} à recevoir`, tone: 'stone' };
+    return { text: groceries ? 'Terminé' : 'Guide prêt', tone: 'done' };
+}
+const TONE = {
+    amber: 'bg-amber-50 text-amber-800',
+    rose: 'bg-rose-50 text-[#C94567]',
+    stone: 'bg-stone-100 text-stone-700',
+    done: 'text-emerald-700'
+};
 
 /**
- * « Après la séance »: for every finished session, the documents the client gets — the reheating
- * guide of their dishes and, when the business does the groceries, the grocery refund with the
- * receipts. Made here in one tap, then the chef sends them her own way (WhatsApp, e-mail…).
- * The « Guide de la semaine » tab is where the owner checks the guide's dish cards.
+ * « Après la séance »: the sessions of the last 7 days (older ones on demand). Each line says what
+ * is left to do; tapping it opens the session, where everything is done step by step: the reheating
+ * guide of the client's dishes, the grocery receipt, the PDFs to send, then « payé ».
  */
 export default function Page() {
-    return <Suspense fallback={null}><AfterSession /></Suspense>;
+    return <Suspense fallback={null}><AfterSessions /></Suspense>;
 }
 
-function AfterSession() {
+function AfterSessions() {
     const params = useSearchParams();
     const router = useRouter();
-    const tab = params.get('onglet') === 'guide' ? 'guide' : 'seances';
-    const week = params.get('week');
-    const wanted = params.get('session');
-
     const [data, setData] = useState<Data | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [open, setOpen] = useState<Row | null>(null);
-    const [editing, setEditing] = useState<Row | null>(null);
-    const [settingsOpen, setSettingsOpen] = useState(false);
-    const [todoPage, setTodoPage] = useState(0);
-    const [donePage, setDonePage] = useState(0);
+    const [loadingOlder, setLoadingOlder] = useState(false);
+    const [details, setDetails] = useState(false);
     const { showToast, toastElement } = useToast();
-    const { confirm, confirmDialog } = useConfirm();
 
-    const load = useCallback(async () => {
+    // Old links (?session=…): straight to that session
+    const wanted = params.get('session');
+    useEffect(() => { if (wanted) router.replace(`/admin/apres-seance/${encodeURIComponent(wanted)}`); }, [wanted, router]);
+
+    const load = useCallback(async (days = 7) => {
         try {
-            const res = await fetch('/api/admin/apres-seance', { cache: 'no-store' });
+            const res = await fetch(`/api/admin/apres-seance?days=${days}`, { cache: 'no-store' });
             const d = await res.json();
             if (!res.ok) throw new Error(d.error || 'Chargement impossible');
             setData(d);
             setError(null);
-            return d as Data;
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Chargement impossible');
-            return null;
         }
     }, []);
-    useEffect(() => { load(); }, [load]);
+    useEffect(() => { if (!wanted) load(); }, [load, wanted]);
 
-    const go = useCallback((q: Record<string, string>) => {
-        const s = new URLSearchParams(q).toString();
-        router.replace(`/admin/apres-seance${s ? `?${s}` : ''}`, { scroll: false });
-    }, [router]);
+    const older = async () => { setLoadingOlder(true); await load(60); setLoadingOlder(false); };
 
-    // From the planning or the to-do list: ?session=… opens that session
-    useEffect(() => {
-        if (!data || !wanted) return;
-        const row = data.rows.find(r => r.sessionId === wanted);
-        if (row) setOpen(row); else showToast('Séance trop ancienne ou introuvable ici', 'error');
-        go({});
-    }, [data, wanted, go, showToast]);
-
-    /** After a change, the open dialog shows the fresh row. */
-    const refresh = async (sessionId: string, refundId?: string) => {
-        const d = await load();
-        if (!d) return;
-        const row = d.rows.find(r => r.sessionId === sessionId && sessionId)
-            || d.others.filter(r => r.id === refundId).map(rowOfRefund)[0];
-        setOpen(row || null);
-    };
-
-    const setPaid = async (row: Row, paid: boolean) => {
-        if (!row.refund) return;
-        const res = await fetch(`/api/admin/refunds/${row.refund.id}`, {
-            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: paid ? 'paid' : 'draft' })
-        });
-        if (!res.ok) { showToast((await res.json().catch(() => ({}))).error || 'Impossible', 'error'); return; }
-        showToast(paid ? `${row.clientName} : courses remboursées` : 'Remis en attente de paiement', 'check');
-        await refresh(row.sessionId, row.refund.id);
-    };
-
-    const remove = async (refund: Refund) => {
-        if (!(await confirm({ title: `Supprimer le remboursement de ${refund.clientName} ?`, description: 'Le montant et la photo du ticket sont effacés.', confirmLabel: 'Supprimer', tone: 'danger' }))) return;
-        const res = await fetch(`/api/admin/refunds/${refund.id}`, { method: 'DELETE' });
-        if (!res.ok) { showToast((await res.json().catch(() => ({}))).error || 'Impossible', 'error'); return; }
-        setEditing(null);
-        await load();
-    };
-
-    const groceries = Boolean(data?.groceries);
-    // The dish cards of the guide are the owner's to check
-    const canEditGuide = Boolean(data?.owner);
-
-    const header = (
-        <AdminPageHeader title="Après la séance"
-            meta="Les documents à donner à vos clients après chaque séance."
-            actionElement={groceries && tab === 'seances' ? (
-                <button type="button" onClick={() => setSettingsOpen(true)} className="h-9 px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 bg-white border border-stone-200 text-stone-700 hover:border-stone-300">
-                    <Settings2 className="w-3.5 h-3.5" /> Réglages
+    const header = (meta?: string) => (
+        <AdminPageHeader title="Après la séance" meta={meta}
+            actionElement={data?.groceries ? (
+                <button type="button" onClick={() => setDetails(true)} className="h-10 px-4 rounded-full bg-white border border-stone-200 text-sm font-semibold text-stone-700 hover:border-stone-300 flex items-center gap-2">
+                    <Landmark className="w-4 h-4" /> Mes coordonnées
                 </button>
             ) : undefined} />
-    );
-
-    const tabs = canEditGuide && (
-        <div className="flex gap-1 rounded-full bg-stone-100 p-1 w-full sm:w-auto sm:inline-flex">
-            {([['seances', 'Séances'], ['guide', 'Guide de la semaine']] as const).map(([key, label]) => (
-                <button key={key} type="button" onClick={() => go(key === 'guide' ? { onglet: 'guide', ...(week ? { week } : {}) } : {})}
-                    className={`flex-1 sm:flex-none h-10 px-4 rounded-full text-sm font-semibold transition-colors ${tab === key ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-800'}`}>
-                    {label}
-                </button>
-            ))}
-        </div>
     );
 
     if (!data) {
         return (
             <div className="min-h-screen bg-[#FAFAF9]">
-                {header}
-                <div className="max-w-3xl mx-auto px-4">
+                {header()}
+                <div className="max-w-2xl mx-auto px-4">
                     {error ? <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-4 text-sm">{error}</div>
                         : <div className="flex justify-center py-16 text-stone-400"><Loader2 className="w-6 h-6 animate-spin" /></div>}
                 </div>
@@ -165,103 +95,73 @@ function AfterSession() {
         );
     }
 
-    const rows = [...data.rows, ...data.others.map(rowOfRefund)];
-    const isDone = (r: Row) => !groceries || r.refund?.status === 'paid';
-    const todo = rows.filter(r => !isDone(r));
-    const done = rows.filter(isDone);
+    const { rows, groceries, today } = data;
+    const left = rows.filter(r => nextStep(r, groceries).tone !== 'done' && nextStep(r, groceries).tone !== 'stone').length;
     const owed = rows.reduce((s, r) => s + (r.refund && r.refund.status !== 'paid' ? r.refund.total : 0), 0);
-
-    const line = (r: Row) => (
-        <button key={r.refund?.id || r.sessionId} type="button" onClick={() => setOpen(r)}
-            className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-stone-50 transition-colors">
-            <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2 text-[15px] font-semibold text-stone-900">
-                    <span className="truncate">{r.clientName}</span>
-                    {r.refund?.isTest && <span className="shrink-0 text-[11px] font-bold rounded-full bg-violet-100 text-violet-700 px-1.5">TEST</span>}
-                </span>
-                <span className="block t-meta">{dayLabel(r.sessionDate)}{r.timeSlot ? ` · ${r.timeSlot}` : ''}</span>
-            </span>
-            <StatusPill row={r} groceries={groceries} />
-            <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
-        </button>
-    );
-
-    const list = (items: Row[], page: number, setPage: (p: number) => void) => (
-        <>
-            <div className="rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100 overflow-hidden">
-                {items.slice(page * PAGE, (page + 1) * PAGE).map(line)}
-            </div>
-            <Pager page={Math.min(page, Math.max(0, Math.ceil(items.length / PAGE) - 1))} count={items.length} onPage={setPage} />
-        </>
-    );
+    const summary = rows.length === 0 ? undefined
+        : [left === 0 ? 'Tout est prêt' : `${left} séance${left > 1 ? 's' : ''} à terminer`, owed > 0 ? `${euros(owed)} de courses à recevoir` : null].filter(Boolean).join(' · ');
 
     return (
-        <div className="min-h-screen bg-[#FAFAF9] pb-10">
-            {header}
-            <div className="max-w-3xl mx-auto px-4 space-y-6">
-                {tabs}
+        <div className="min-h-screen bg-[#FAFAF9] pb-12">
+            {header(groceries ? 'Le guide de réchauffage et le remboursement des courses, pour chaque client.' : 'Le guide de réchauffage de chaque client.')}
 
-                {tab === 'guide' && canEditGuide ? (
-                    <GuideEditor week={week} onWeek={w => go({ onglet: 'guide', week: w })} />
+            <div className="max-w-2xl mx-auto px-4 space-y-5">
+                {groceries && data.missing.length > 0 && (
+                    <button type="button" onClick={() => setDetails(true)} className="w-full text-left flex items-start gap-3 rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">
+                        <AlertCircle className="w-5 h-5 shrink-0 text-amber-600" />
+                        <span>Ajoutez une fois vos coordonnées bancaires : elles vont sur vos demandes de remboursement. <strong className="underline underline-offset-2">Ajouter</strong></span>
+                    </button>
+                )}
+
+                {summary && <p className="text-sm font-semibold text-stone-700 px-1">{summary}</p>}
+
+                {rows.length === 0 ? (
+                    <p className="text-[15px] text-stone-500 text-center py-10">Pas de séance {data.days > 7 ? 'ces deux derniers mois' : 'ces 7 derniers jours'}.</p>
                 ) : (
-                    <>
-                        {data.testMode && groceries && (
-                            <div className="bg-violet-50 border border-violet-200 text-violet-900 rounded-2xl p-3 text-sm">
-                                Aperçu de test : les remboursements créés ici sont marqués TEST.
-                            </div>
-                        )}
-                        {groceries && data.missing.length > 0 && (
-                            <button type="button" onClick={() => setSettingsOpen(true)} className="w-full text-left bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-3 text-sm">
-                                Pour le PDF de remboursement, ajoutez {data.missing.join(' et ')} dans <strong>Réglages</strong>.
-                            </button>
-                        )}
+                    <ul className="rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100 overflow-hidden">
+                        {rows.map(r => {
+                            const step = nextStep(r, groceries);
+                            return (
+                                <li key={r.sessionId}>
+                                    <Link prefetch={false} href={`/admin/apres-seance/${encodeURIComponent(r.sessionId)}`} className="flex items-center gap-3 px-4 py-4 hover:bg-stone-50 transition-colors">
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block text-[16px] font-semibold text-stone-900 truncate">{r.clientName}</span>
+                                            <span className="block text-sm text-stone-500">{when(r.sessionDate, today)}{r.timeSlot ? ` · ${r.timeSlot.toLowerCase()}` : ''}</span>
+                                        </span>
+                                        {step.tone === 'done'
+                                            ? <span className={`shrink-0 text-sm font-semibold flex items-center gap-1 ${TONE.done}`}><Check className="w-4 h-4" /> {step.text}</span>
+                                            : <span className={`shrink-0 text-xs font-semibold rounded-full px-2.5 py-1 ${TONE[step.tone]}`}>{step.text}</span>}
+                                        <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+                                    </Link>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
 
-                        {rows.length === 0 ? (
-                            <p className="text-sm text-stone-500 px-1 py-6 text-center">Pas encore de séance ces dernières semaines.</p>
-                        ) : groceries ? (
-                            <>
-                                <section className="space-y-2">
-                                    <h2 className="t-label px-1">À faire{todo.length > 0 && <span className="text-stone-400"> · {todo.length}</span>}{owed > 0 && <span className="text-stone-400"> · {euros(owed)} à recevoir</span>}</h2>
-                                    {todo.length === 0 ? <p className="text-sm text-stone-500 px-1">Tout est à jour.</p> : list(todo, todoPage, setTodoPage)}
-                                </section>
-                                {done.length > 0 && (
-                                    <section className="space-y-2">
-                                        <h2 className="t-label px-1">Terminées</h2>
-                                        {list(done, donePage, setDonePage)}
-                                    </section>
-                                )}
-                            </>
-                        ) : (
-                            <section className="space-y-2">
-                                <h2 className="t-label px-1">Dernières séances</h2>
-                                {list(done, donePage, setDonePage)}
-                            </section>
-                        )}
-                    </>
+                {data.days <= 7 ? (
+                    <button type="button" disabled={loadingOlder} onClick={older} className="mx-auto flex items-center gap-2 h-11 px-5 rounded-full text-sm font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-100">
+                        {loadingOlder && <Loader2 className="w-4 h-4 animate-spin" />} Voir les séances plus anciennes
+                    </button>
+                ) : data.others.length > 0 && (
+                    <section className="space-y-2 pt-2">
+                        <h2 className="text-sm font-semibold text-stone-700 px-1">Remboursements dont la séance n’existe plus</h2>
+                        <ul className="rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100">
+                            {data.others.map(r => (
+                                <li key={r.id}>
+                                    <a href={`/api/admin/refunds/${r.id}/pdf`} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-4 py-3.5 hover:bg-stone-50">
+                                        <span className="flex-1 min-w-0 truncate text-[15px] text-stone-800">{r.clientName} · {when(r.sessionDate, today)}</span>
+                                        <span className="text-sm font-semibold text-stone-700">{euros(r.total)}</span>
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
                 )}
             </div>
 
-            {open && (
-                <SessionDocs row={open} groceries={groceries} onClose={() => setOpen(null)}
-                    onAddTicket={() => { setEditing(open); setOpen(null); }}
-                    onPaid={paid => setPaid(open, paid)}
-                    onCheckGuide={w => { setOpen(null); go({ onglet: 'guide', week: w }); }} />
-            )}
-            {editing && (
-                <TicketDialog row={editing} onClose={() => { const r = editing; setEditing(null); setOpen(r); }} onDelete={remove}
-                    onSaved={async id => {
-                        const r = editing;
-                        setEditing(null);
-                        showToast('Remboursement enregistré', 'check');
-                        await refresh(r.sessionId, id);
-                    }} />
-            )}
-            {settingsOpen && data.settings && (
-                <SettingsDialog settings={data.settings} onClose={() => setSettingsOpen(false)}
-                    onSaved={() => { setSettingsOpen(false); showToast('Coordonnées enregistrées', 'check'); load(); }} />
-            )}
+            {details && <DetailsDialog onClose={() => setDetails(false)} onSaved={() => { setDetails(false); showToast('Coordonnées enregistrées', 'check'); load(data.days); }} />}
             {toastElement}
-            {confirmDialog}
         </div>
     );
 }

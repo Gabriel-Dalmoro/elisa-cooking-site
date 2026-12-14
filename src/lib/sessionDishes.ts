@@ -1,4 +1,4 @@
-import type { BookingSession, WeeklyDish } from './types/cooking-ops';
+import type { BookingSession, ClientSelection, WeeklyDish, WeeklyMenuData } from './types/cooking-ops';
 import { getClientById } from './db/clients';
 import { getMenu } from './db/menus';
 import { getSelection } from './db/selections';
@@ -11,13 +11,22 @@ import { chosenVersion, dietLabel } from './diets';
  * their own dish if they wrote one, and the dishes offered for this session only.
  * Same list as the kitchen sheet.
  */
-export async function dishesOfSession(session: BookingSession): Promise<(WeeklyDish & { baseName?: string; versionLabel?: string; replacement?: boolean })[]> {
+export async function dishesOfSession(
+    session: BookingSession,
+    known?: { menu: WeeklyMenuData; selection: ClientSelection | null } // already read (a list of sessions)
+): Promise<(WeeklyDish & { baseName?: string; versionLabel?: string; replacement?: boolean })[]> {
     const weekStart = getWeekStartForDate(session.dateIso);
-    const [client, menu] = await Promise.all([
-        session.clientId ? getClientById(session.clientId) : Promise.resolve(null),
-        getMenu(weekStart)
-    ]);
-    const selection = alignSelectionToMenu(client ? await getSelection(client.id, weekStart) : null, menu.recipes);
+    let menu: WeeklyMenuData, raw: ClientSelection | null;
+    if (known) ({ menu, selection: raw } = known);
+    else {
+        const [client, m] = await Promise.all([
+            session.clientId ? getClientById(session.clientId) : Promise.resolve(null),
+            getMenu(weekStart)
+        ]);
+        menu = m;
+        raw = client ? await getSelection(client.id, weekStart) : null;
+    }
+    const selection = alignSelectionToMenu(raw, menu.recipes);
     const chosenIds = selection?.selectedDishIds || [];
     const dishes: (WeeklyDish & { baseName?: string; versionLabel?: string; replacement?: boolean })[] = menu.recipes
         .filter(d => chosenIds.includes(d.id))

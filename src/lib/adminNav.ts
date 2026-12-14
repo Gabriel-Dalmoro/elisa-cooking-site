@@ -65,7 +65,7 @@ export const NAV_GROUPS: NavGroup[] = [
         title: 'Cuisine',
         items: [
             { href: '/admin/recettes', icon: Utensils, label: 'Menu & recettes', description: 'Les plats de la semaine, les recettes et la banque de recettes.', roles: OWNER, module: 'menu' },
-            { href: '/admin/apres-seance', icon: Flame, label: 'Après la séance', description: 'Les documents à donner aux clients : le guide de réchauffage et le remboursement des courses, en PDF.', chefDescription: 'Le guide de réchauffage de vos clients, en PDF.', roles: ALL, module: 'after_session' },
+            { href: '/admin/apres-seance', icon: Flame, label: 'Après la séance', description: 'Pour chaque séance : le guide de réchauffage du client et le remboursement des courses, prêts à envoyer.', roles: ALL, module: 'after_session' },
             { href: '/admin/courses', icon: ShoppingCart, label: 'Liste de courses', description: 'Une seule liste pour plusieurs clients, avec la part de chacun.', roles: ALL, module: 'menu' }
         ]
     },
