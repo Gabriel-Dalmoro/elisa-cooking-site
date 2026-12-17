@@ -148,8 +148,8 @@ export function computeTodo(input: TodoInput): TodoItem[] {
                 urgency: 58,
                 icon: 'flame',
                 title: `${count} plat${count > 1 ? 's' : ''} à vérifier dans le guide de réchauffage`,
-                detail: 'De nouveaux plats cette semaine : un coup d’œil dans « Après la séance »',
-                href: '/admin/apres-seance',
+                detail: 'De nouveaux plats cette semaine : un coup d’œil, puis « C’est bon »',
+                href: `/admin/apres-seance/guide?week=${week}`,
                 action: 'Vérifier'
             });
         }

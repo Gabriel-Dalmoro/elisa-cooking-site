@@ -3,7 +3,8 @@ import { requireStaff } from '@/lib/auth';
 import { isOwner } from '@/lib/access';
 import { getChefDetails, getRefundSettings, listRefundRows, missingSettings } from '@/lib/db/refunds';
 import { todayParis } from '@/lib/db/booking';
-import { guideStatus } from '@/lib/refunds/guide';
+import { guideStatus, weekGuide } from '@/lib/refunds/guide';
+import { getWeekStartForDate } from '@/lib/dateUtils';
 import { isTestEnvironment } from '@/lib/testMode';
 import { BUSINESS_OPTIONS } from '@/lib/businessOptions';
 
@@ -26,8 +27,9 @@ export async function GET(req: NextRequest) {
         const list = await listRefundRows(today, days);
         const mine = owner ? list.sessions : list.sessions.filter(s => s.assignedTo === staff.userId);
         const ids = new Set(mine.map(s => s.id));
-        const [status, missing] = await Promise.all([
+        const [status, week, missing] = await Promise.all([
             guideStatus(mine),
+            weekGuide(getWeekStartForDate(today)).catch(() => null),
             groceries
                 ? (owner ? getRefundSettings().then(missingSettings) : getChefDetails(staff.userId).then(c => missingSettings(c?.details || {})))
                 : Promise.resolve([] as string[])
@@ -40,6 +42,8 @@ export async function GET(req: NextRequest) {
         }));
         return NextResponse.json({
             today, days, owner, groceries, testMode: isTestEnvironment(), missing, rows,
+            // This week's whole guide, for the card at the top: how many dishes, how many still to check
+            guide: week ? { week: week.weekStart, label: week.weekLabel, dishes: week.dishes.length, toCheck: week.dishes.filter(d => d.source === 'template').length } : null,
             others: owner && groceries ? list.others : []
         });
     } catch (e) {

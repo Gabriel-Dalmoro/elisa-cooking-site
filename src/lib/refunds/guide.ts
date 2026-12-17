@@ -27,7 +27,7 @@ export function withVersions(dishes: WeeklyDish[]): GuideInput[] {
     ]);
 }
 
-/** The week's dishes (for the to-do card: how many still need a look). */
+/** The week's dishes, all of them (the central guide page, and the to-do card). */
 export async function weekGuide(weekStart: string) {
     const [menu, week, closing] = await Promise.all([getMenu(weekStart), getGuideWeek(weekStart), getClosing()]);
     return {
@@ -35,6 +35,13 @@ export async function weekGuide(weekStart: string) {
         prevWeek: addDaysIso(weekStart, -7), nextWeek: addDaysIso(weekStart, 7),
         week, closing, dishes: await guideDishes(withVersions(menu.recipes))
     };
+}
+
+/** The whole week's guide as a PDF (every dish of the menu): to read it through before the sessions. */
+export async function buildWeekGuide(weekStart: string, settings: RefundSettings): Promise<{ pdf: Uint8Array; name: string }> {
+    const g = await weekGuide(weekStart);
+    const pdf = await buildGuidePdf({ settings, subtitle: `Tous les plats du menu · ${g.weekLabel}`, detail: g.weekLabel, week: g.week, closing: g.closing, dishes: g.dishes });
+    return { pdf, name: guideFileName('semaine', weekStart) };
 }
 
 /** The dishes cooked at a session, each with how to keep and reheat it. */

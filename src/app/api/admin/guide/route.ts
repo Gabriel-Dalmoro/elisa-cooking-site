@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireOwner, requireStaff } from '@/lib/auth';
+import { requireStaff } from '@/lib/auth';
 import { isOwner } from '@/lib/access';
 import { getWeekStartForDate } from '@/lib/dateUtils';
 import { todayParis } from '@/lib/db/booking';
@@ -8,14 +8,14 @@ import { saveClosing, saveDishCard, saveGuideWeek } from '@/lib/refunds/reheat';
 
 /**
  * The reheating guide's content (used by « Après la séance »).
- * GET ?week=YYYY-MM-DD → that week's « Conseil de la Cheffe » and dishes (owner; to copy last week's tip)
+ * GET ?week=YYYY-MM-DD → that week's « Conseil de la Cheffe » and every dish of its menu (the team)
  * PUT { dish: { name, card } } (the team) · { weekStart, week: { greeting, tips } } · { closing } (owner)
  */
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const err = (e: unknown, status = 400) => NextResponse.json({ error: e instanceof Error ? e.message : 'Erreur serveur' }, { status });
 
 export async function GET(req: NextRequest) {
-    const denied = await requireOwner();
+    const { denied } = await requireStaff();
     if (denied) return denied;
     try {
         const asked = req.nextUrl.searchParams.get('week');

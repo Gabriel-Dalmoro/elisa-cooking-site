@@ -3,7 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertCircle, Check, ChevronRight, Landmark, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, ChevronRight, Flame, Landmark, Loader2 } from 'lucide-react';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { useToast } from '@/components/admin/useToast';
 import DetailsDialog from '@/components/admin/apres/DetailsDialog';
@@ -13,6 +13,7 @@ type ListRow = Row & { dishes: number; toCheck: number };
 interface Data {
     today: string; days: number; owner: boolean; groceries: boolean; testMode: boolean;
     missing: string[]; rows: ListRow[]; others: Refund[];
+    guide: { week: string; label: string; dishes: number; toCheck: number } | null;
 }
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -113,7 +114,21 @@ function AfterSessions() {
                     </button>
                 )}
 
-                {summary && <p className="text-sm font-semibold text-stone-700 px-1">{summary}</p>}
+                {/* The whole week's guide, in one place: to read through and check before the sessions */}
+                {data.guide && data.guide.dishes > 0 && (
+                    <Link prefetch={false} href={`/admin/apres-seance/guide?week=${data.guide.week}`} className="flex items-center gap-4 rounded-2xl bg-white border border-stone-200 px-4 py-4 hover:border-stone-300 transition-colors">
+                        <span className="w-11 h-11 rounded-xl bg-rose-50 text-[#E1567A] flex items-center justify-center shrink-0"><Flame className="w-5 h-5" /></span>
+                        <span className="flex-1 min-w-0">
+                            <span className="block text-[16px] font-semibold text-stone-900">Guide de réchauffage</span>
+                            <span className={`block text-sm ${data.guide.toCheck > 0 ? 'text-amber-800 font-medium' : 'text-stone-500'}`}>
+                                {data.guide.toCheck > 0 ? (data.guide.toCheck === 1 ? '1 plat à vérifier' : `${data.guide.toCheck} plats à vérifier`) : 'Tous les plats de la semaine sont prêts'}
+                            </span>
+                        </span>
+                        <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+                    </Link>
+                )}
+
+                <h2 className="text-sm font-semibold text-stone-500 px-1 pt-2">{data.days > 7 ? 'Séances des deux derniers mois' : 'Séances des 7 derniers jours'}{summary ? ` · ${summary}` : ''}</h2>
 
                 {rows.length === 0 ? (
                     <p className="text-[15px] text-stone-500 text-center py-10">Pas de séance {data.days > 7 ? 'ces deux derniers mois' : 'ces 7 derniers jours'}.</p>

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 
-/** Old address: each client's reheating guide is now checked in « Après la séance », session by session. */
-export default function Page() {
-    redirect('/admin/apres-seance');
+/** Old address: the week's reheating guide now lives in « Après la séance ». */
+export default async function Page({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
+    const { week } = await searchParams;
+    redirect(`/admin/apres-seance/guide${week ? `?week=${encodeURIComponent(week)}` : ''}`);
 }
