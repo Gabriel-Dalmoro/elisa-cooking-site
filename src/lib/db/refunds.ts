@@ -1,6 +1,7 @@
 import { getSupabaseAdmin } from '../supabase/admin';
 import { isTestEnvironment } from '../testMode';
 import { listSessions } from './sessions';
+import type { BookingSession } from '../types/cooking-ops';
 import { listClients } from './clients';
 import { BUSINESS_ID } from './booking';
 
@@ -65,7 +66,6 @@ export interface RefundRow {
     clientEmail: string;
     assignedTo: string | null;
     refund: Refund | null;
-    defaultRecipients: string[]; // last addresses used for this client, else their e-mail
 }
 
 interface DbRefund {
@@ -139,8 +139,64 @@ export async function saveRefundSettings(s: Partial<RefundSettings>): Promise<vo
     if (error) throw new Error(explain(error.message));
 }
 
+/** A chef's own details on their documents (migration 023). The brand and the terms stay the business's. */
+export type CookDetails = Pick<RefundSettings, 'signatureName' | 'legalName' | 'phone' | 'contactEmail' | 'address' | 'iban' | 'bic'>;
+const COOK_KEYS: (keyof CookDetails)[] = ['signatureName', 'legalName', 'phone', 'contactEmail', 'address', 'iban', 'bic'];
+const needs023 = (m: string) => (/document_details/.test(m) ? 'Lancez la migration 023 dans Supabase.' : m);
+
+function cleanDetails(s: Partial<CookDetails>): CookDetails {
+    const v = (x: unknown, max = 300) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
+    return {
+        signatureName: v(s.signatureName), legalName: v(s.legalName), phone: v(s.phone, 40), contactEmail: v(s.contactEmail),
+        address: v(s.address), iban: v(s.iban, 50).toUpperCase().replace(/\s+/g, ' '), bic: v(s.bic, 20).toUpperCase()
+    };
+}
+
+export async function getChefDetails(userId: string): Promise<{ details: CookDetails; displayName: string; role: 'owner' | 'chef' } | null> {
+    const { data, error } = await db().from('staff').select('role, display_name, document_details').eq('user_id', userId).maybeSingle();
+    if (error) {
+        // Before migration 023: no details yet
+        const { data: d2 } = await db().from('staff').select('role, display_name').eq('user_id', userId).maybeSingle();
+        if (!d2) return null;
+        const r = d2 as { role: string; display_name: string | null };
+        return { details: cleanDetails({ signatureName: r.display_name || '' }), displayName: r.display_name || '', role: r.role === 'owner' ? 'owner' : 'chef' };
+    }
+    if (!data) return null;
+    const r = data as { role: string; display_name: string | null; document_details: Partial<CookDetails> | null };
+    const details = cleanDetails(r.document_details || {});
+    if (!details.signatureName) details.signatureName = r.display_name || '';
+    return { details, displayName: r.display_name || '', role: r.role === 'owner' ? 'owner' : 'chef' };
+}
+
+export async function saveChefDetails(userId: string, s: Partial<CookDetails>): Promise<void> {
+    const { error } = await db().from('staff').update({ document_details: cleanDetails(s) }).eq('user_id', userId).eq('role', 'chef');
+    if (error) throw new Error(needs023(error.message));
+}
+
+/**
+ * Whose details go on a session's refund: the chef who cooked it (their bank: they advanced the
+ * groceries), else the business's (Elisa). Never Elisa's bank on a chef's refund.
+ */
+export async function settingsForCook(assignedTo: string | null): Promise<{ settings: RefundSettings; chef: { userId: string; name: string } | null }> {
+    const business = await getRefundSettings();
+    if (!assignedTo) return { settings: business, chef: null };
+    const cook = await getChefDetails(assignedTo).catch(() => null);
+    if (!cook || cook.role === 'owner') return { settings: business, chef: null };
+    const own = Object.fromEntries(COOK_KEYS.map(k => [k, cook.details[k]])) as CookDetails;
+    return { settings: { ...business, ...own }, chef: { userId: assignedTo, name: cook.displayName } };
+}
+
+/** The refund of one session, if any. */
+export async function getRefundForSession(sessionId: string): Promise<Refund | null> {
+    const { data, error } = await db().from('grocery_refunds').select('*').eq('session_id', sessionId).maybeSingle();
+    if (error || !data) return null;
+    const r = toRefund(data as DbRefund);
+    if (r.isTest && !isTestEnvironment()) return null;
+    return (await withReceipts([r]))[0];
+}
+
 /** Can a document be sent? (bank details are the one thing it can't go without) */
-export function missingSettings(s: RefundSettings): string[] {
+export function missingSettings(s: Partial<Pick<RefundSettings, 'legalName' | 'iban'>>): string[] {
     const missing: string[] = [];
     if (!s.legalName) missing.push('le nom du titulaire du compte');
     if (!s.iban) missing.push('l’IBAN');
@@ -167,7 +223,7 @@ async function withReceipts(refunds: Refund[]): Promise<Refund[]> {
 }
 
 /** Sessions of the last `days` days up to today, newest first, each with its refund. */
-export async function listRefundRows(todayIso: string, days = 45): Promise<{ rows: RefundRow[]; others: Refund[] }> {
+export async function listRefundRows(todayIso: string, days = 45): Promise<{ rows: RefundRow[]; others: Refund[]; sessions: BookingSession[] }> {
     const from = new Date(Date.parse(`${todayIso}T12:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
     const [sessions, clients, refundsRes] = await Promise.all([
         listSessions(from, todayIso),
@@ -179,9 +235,6 @@ export async function listRefundRows(todayIso: string, days = 45): Promise<{ row
     const refunds = await withReceipts((refundsRes.data as DbRefund[]).map(toRefund).filter(r => !(live && r.isTest)));
     const bySession = new Map(refunds.filter(r => r.sessionId).map(r => [r.sessionId!, r]));
     const clientById = new Map(clients.map(c => [c.id, c]));
-    // Newest first: the first refund seen for a client gives the addresses to suggest
-    const lastRecipients = new Map<string, string[]>();
-    for (const r of refunds) if (r.clientId && r.recipients.length && !lastRecipients.has(r.clientId)) lastRecipients.set(r.clientId, r.recipients);
 
     const rows: RefundRow[] = sessions
         .filter(s => s.clientId) // calendar events matching no client: nothing to ask back
@@ -190,32 +243,20 @@ export async function listRefundRows(todayIso: string, days = 45): Promise<{ row
             return {
                 sessionId: s.id, sessionDate: s.dateIso, timeSlot: s.timeSlot, clientId: s.clientId,
                 clientName: c?.name || s.clientName, clientEmail: c?.email || '', assignedTo: s.assignedTo ?? null,
-                refund: bySession.get(s.id) || null,
-                defaultRecipients: lastRecipients.get(s.clientId) || (c?.email ? [c.email] : [])
+                refund: bySession.get(s.id) || null
             };
         })
         .reverse();
     // Refunds whose session is gone (deleted, re-synced): still listed so nothing is lost
     const known = new Set(rows.map(r => r.sessionId));
     const others = refunds.filter(r => !r.sessionId || !known.has(r.sessionId));
-    return { rows, others };
+    return { rows, others, sessions };
 }
 
 export async function getRefund(id: string): Promise<Refund | null> {
     const { data, error } = await db().from('grocery_refunds').select('*').eq('id', id).maybeSingle();
     if (error) throw new Error(explain(error.message));
     return data ? (await withReceipts([toRefund(data as DbRefund)]))[0] : null;
-}
-
-/** Who to send to by default: the addresses used last time for this client, else their e-mail. */
-export async function defaultRecipients(clientId: string, clientEmail: string): Promise<string[]> {
-    if (clientId) {
-        const { data } = await db().from('grocery_refunds').select('recipients').eq('client_id', clientId)
-            .order('session_date', { ascending: false }).limit(1);
-        const last = (data as { recipients?: string[] }[] | null)?.[0]?.recipients;
-        if (last?.length) return last;
-    }
-    return clientEmail ? [clientEmail] : [];
 }
 
 /** « COURSES-SIMPSON-0112 »: what the client writes on the transfer, so Elisa recognises it. */
@@ -357,18 +398,11 @@ export async function refundsForSessions(sessionIds: string[]): Promise<Record<s
     }]));
 }
 
-/** Who the refund goes to (husband and wife…). Remembered as the suggestion for this client. */
-export async function setRefundRecipients(id: string, recipients: string[]): Promise<string[]> {
-    const clean = [...new Set(recipients.map(e => e.trim().toLowerCase()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))].slice(0, 6);
-    const { error } = await db().from('grocery_refunds').update({ recipients: clean, client_email: clean[0] || null, updated_at: new Date().toISOString() }).eq('id', id);
-    if (error) throw new Error(/recipients/.test(error.message) ? 'Lancez la migration 016 dans Supabase.' : explain(error.message));
-    return clean;
-}
-
 /** Refunds sent but not paid back after `days` days (to remind the client). */
 export async function listUnpaidRefunds(days: number): Promise<Refund[]> {
     const before = new Date(Date.now() - days * 86400000).toISOString();
-    const { data, error } = await db().from('grocery_refunds').select('*').eq('status', 'sent').lte('sent_at', before).order('sent_at').limit(10);
+    // Not paid yet (the chef sends the PDF herself, so « ready » and « sent » both wait for the transfer)
+    const { data, error } = await db().from('grocery_refunds').select('*').in('status', ['draft', 'sent']).lte('created_at', before).order('created_at').limit(10);
     if (error || !data) return [];
     const live = !isTestEnvironment();
     return (data as DbRefund[]).map(toRefund).filter(r => !(live && r.isTest));

@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Check, FileText, ImageUp, Loader2, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Camera, FileText, ImageUp, Loader2, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { prepareReceipt, readReceipt, type ReceiptGuess } from '@/lib/refunds/readReceipt';
-import { dayLabel, euros, parseAmount, RecipientsInput, toField, type Refund, type Row } from './shared';
+import { dayLabel, euros, parseAmount, toField, type Refund, type Row } from './shared';
 
 /** One receipt being filled in: an existing one (id) or a new one, with its photo. */
 interface Draft {
@@ -22,13 +22,13 @@ let seq = 0;
 const blank = (): Draft => ({ key: `new-${++seq}`, shop: '', amount: '', photo: null, savedPhoto: null, reading: false, guess: null });
 
 /**
- * The receipts of one session and who the refund goes to. Several receipts are fine (two shops,
+ * The receipts of one session. Several receipts are fine (two shops,
  * the market and the supermarket…): each its photo, shop and amount; the refund is their total.
  */
 export default function TicketDialog({ row, onClose, onSaved, onDelete }: {
     row: Row;
     onClose: () => void;
-    onSaved: (id: string, next: boolean) => void;
+    onSaved: (id: string) => void;
     onDelete: (refund: Refund) => void;
 }) {
     const r = row.refund;
@@ -40,7 +40,6 @@ export default function TicketDialog({ row, onClose, onSaved, onDelete }: {
         : [blank()]);
     const [pastry, setPastry] = useState(toField(r?.pastryAmount));
     const [travel, setTravel] = useState(toField(r?.travelAmount));
-    const [recipients, setRecipients] = useState<string[]>(r?.recipients.length ? r.recipients : row.defaultRecipients);
     const [saving, setSaving] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     const [phone, setPhone] = useState(false);
@@ -91,7 +90,7 @@ export default function TicketDialog({ row, onClose, onSaved, onDelete }: {
         return () => window.removeEventListener('paste', paste);
     });
 
-    const save = async (next: boolean) => {
+    const save = async () => {
         if (!complete) { setProblem('Indiquez le montant de chaque ticket.'); return; }
         setSaving(true);
         setProblem(null);
@@ -99,14 +98,14 @@ export default function TicketDialog({ row, onClose, onSaved, onDelete }: {
             const res = await fetch('/api/admin/refunds', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    sessionId: row.sessionId, recipients,
+                    sessionId: row.sessionId,
                     receipts: receipts.map((d, i) => ({ id: d.id, shop: d.shop, amount: amounts[i], photo: d.photo })),
                     pastryAmount: parseAmount(pastry), travelAmount: parseAmount(travel)
                 })
             });
             const d = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(d.error || 'Enregistrement impossible');
-            onSaved(d.id, next);
+            onSaved(d.id);
         } catch (e) {
             setProblem(e instanceof Error ? e.message : 'Enregistrement impossible');
             setSaving(false);
@@ -211,27 +210,18 @@ export default function TicketDialog({ row, onClose, onSaved, onDelete }: {
                         </div>
                     </section>
 
-                    <label className="block space-y-1">
-                        <span className="text-xs font-semibold text-stone-600">À envoyer à</span>
-                        <RecipientsInput value={recipients} onChange={setRecipients} />
-                        <span className="block t-meta">Plusieurs adresses possibles (le couple…). Gardées pour la prochaine fois.</span>
-                    </label>
-
                     {problem && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">{problem}</p>}
 
                     <div className="space-y-2">
-                        <button type="button" disabled={saving || busy || !complete} onClick={() => save(true)}
+                        <button type="button" disabled={saving || busy || !complete} onClick={save}
                             className="w-full h-12 rounded-full bg-[#E1567A] text-white text-[15px] font-semibold disabled:bg-stone-300 flex items-center justify-center gap-2">
-                            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />} Créer les documents
+                            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />} Enregistrer et faire le PDF
                         </button>
-                        <div className="flex items-center justify-between">
-                            <button type="button" disabled={saving || busy || !complete} onClick={() => save(false)} className="text-sm font-semibold text-stone-500 hover:text-stone-800 disabled:text-stone-300 flex items-center gap-1">
-                                <Check className="w-3.5 h-3.5" /> Enregistrer seulement
-                            </button>
-                            {r && (
+                        {r && (
+                            <div className="flex justify-end">
                                 <button type="button" onClick={() => onDelete(r)} className="text-sm text-stone-400 hover:text-red-600 flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> Supprimer</button>
-                            )}
-                        </div>
+                            </div>
+                        )}
                     </div>
                 </div>
             </DialogContent>

@@ -25,7 +25,7 @@ export const PERIODS: [number, string][] = [[7, 'Last 7 days'], [30, 'Last 30 da
 /** Which part of the app an API call belongs to. */
 const FEATURES: [string, string][] = [
     ['/api/admin/leads', 'Demandes'], ['/api/booking', 'Client booking page'], ['/api/admin/availability', 'Disponibilités'],
-    ['/api/admin/refunds', 'Remboursements'], ['/api/admin/guide', 'Guide de réchauffage'], ['/api/admin/mail', 'E-mails'],
+    ['/api/admin/apres-seance', 'Après la séance'], ['/api/admin/refunds', 'Remboursements'], ['/api/admin/guide', 'Guide de réchauffage'], ['/api/admin/mail', 'E-mails'],
     ['/api/admin/invoicing', 'Facturation'], ['/api/admin/feedback', 'Feedback to you'], ['/api/admin/gift-card', 'Cartes cadeaux'],
     ['/api/admin/preferences', 'Shortcuts'], ['/api/admin/todo', 'To-do card'], ['/api/cooking-ops', 'Planning / cuisine']
 ];

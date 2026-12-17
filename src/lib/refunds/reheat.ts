@@ -143,17 +143,34 @@ export interface GuideDish {
     freezeText: string | null;
     warning: string | null;
     methods: ReheatMethod[];
-    source: 'card' | 'template';  // its own card, or the template of its kind (to check)
+    // its own card · the card of the dish it was adapted from · the template of its kind (to check)
+    source: 'card' | 'inherited' | 'template';
     updatedAt: string | null;
+    versionOf: string | null;     // a modified dish (diet version, renamed for a client): the original's name
+    versionLabel: string | null;  // « Sans gluten », « Renommé »…
 }
 
-/** Each dish with its card, or (never written) the template of its kind and the dish's own DLC / freezing. */
-export async function guideDishes(dishes: WeeklyDish[]): Promise<GuideDish[]> {
+/** A dish for the guide; a modified dish says what it was modified from. */
+export type GuideInput = WeeklyDish & {
+    baseName?: string;        // the original dish (its card is used until this version has its own)
+    versionLabel?: string;
+    replacement?: boolean;    // a different dish altogether: starts from the template, never the original's card
+};
+
+/**
+ * Each dish with its card. A modified dish (diet version, renamed) has its own card once Elisa writes
+ * one; until then it takes the card of the dish it comes from. Otherwise: the template of its kind
+ * and the dish's own DLC / freezing.
+ */
+export async function guideDishes(dishes: GuideInput[]): Promise<GuideDish[]> {
     const named = dishes.filter(d => d.name);
-    const cards = await dishCards(named.map(d => d.name));
+    const cards = await dishCards(named.flatMap(d => (d.baseName ? [d.name, d.baseName] : [d.name])));
     return named.map(d => {
         const kind = kindOf(d.category);
-        const card = cards.get(dishKey(d.name));
+        const own = cards.get(dishKey(d.name));
+        const isVersion = Boolean(d.baseName && dishKey(d.baseName) !== dishKey(d.name)) || Boolean(d.versionLabel);
+        const fromOriginal = !own?.methods.length && d.baseName && !d.replacement ? cards.get(dishKey(d.baseName)) : undefined;
+        const card = own?.methods.length ? own : fromOriginal?.methods.length ? fromOriginal : own;
         const days = d.fridgeDays ? `${d.fridgeDays} jour${d.fridgeDays > 1 ? 's' : ''}` : null;
         return {
             name: d.name, kind,
@@ -162,8 +179,10 @@ export async function guideDishes(dishes: WeeklyDish[]): Promise<GuideDish[]> {
             freezeText: card?.freezeText || null,
             warning: card?.warning || null,
             methods: card?.methods.length ? card.methods : KIND_TEMPLATE[kind],
-            source: card?.methods.length ? 'card' : 'template',
-            updatedAt: card?.updatedAt || null
+            source: own?.methods.length ? 'card' : fromOriginal?.methods.length ? 'inherited' : 'template',
+            updatedAt: card?.updatedAt || null,
+            versionOf: isVersion ? d.baseName || null : null,
+            versionLabel: isVersion ? d.versionLabel || null : null
         };
     });
 }

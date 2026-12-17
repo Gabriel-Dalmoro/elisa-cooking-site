@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireOwner } from '@/lib/auth';
+import { requireStaff } from '@/lib/auth';
 import { getWeekStartForDate } from '@/lib/dateUtils';
 import { todayParis } from '@/lib/db/booking';
 import { getRefundSettings } from '@/lib/db/refunds';
@@ -7,7 +7,7 @@ import { buildWeekGuide } from '@/lib/refunds/guide';
 
 /** GET ?week=YYYY-MM-DD → the week's guide as a PDF (every dish of the menu). ?download=1 to save it. */
 export async function GET(req: NextRequest) {
-    const denied = await requireOwner();
+    const { denied } = await requireStaff();
     if (denied) return denied;
     try {
         const asked = req.nextUrl.searchParams.get('week');

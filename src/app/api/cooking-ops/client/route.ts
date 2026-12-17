@@ -17,7 +17,7 @@ async function dishCountForWeek(client: ClientProfile, weekStart: string): Promi
 }
 import { getStaffMember } from '@/lib/db/staff';
 import { effectiveRecipe } from '@/lib/grocery/recipe';
-import { getWeekBoundsForStart, getWeekOffsetForDate, isMondayIso, seasonOf, SEASON_OF_PHRASE, SEASON_PHRASE } from '@/lib/dateUtils';
+import { getWeekBoundsForStart, getWeekOffsetForDate, isMondayIso, seasonPhrases } from '@/lib/dateUtils';
 
 /**
  * PUBLIC endpoint behind the client's personal link (/choisir/[token]).
@@ -98,7 +98,7 @@ export async function GET(req: NextRequest) {
                     weekStart: p.weekStart,
                     cookedWeek: getWeekBoundsForStart(p.weekStart).weekLabel
                 }));
-            const season = seasonOf(menu.weekStart);
+            const phrases = seasonPhrases(menu.weekStart);
             return {
                 weekStart: menu.weekStart,
                 weekLabel: menu.weekLabel,
@@ -107,8 +107,8 @@ export async function GET(req: NextRequest) {
                 // This client's own 8: dishes that don't suit their diet come in Elisa's adapted version
                 dishes: menuForClient(menu.recipes, client.allergies).map(({ dish, badge }) => toPublicDish(dish, badge)),
                 pastDishes,
-                seasonPhrase: SEASON_PHRASE[season], // « cet automne »
-                seasonOfPhrase: SEASON_OF_PHRASE[season], // « de l'automne »
+                seasonPhrase: phrases.seasonPhrase, // « cet automne » / « à cette période de l'année »
+                seasonOfPhrase: phrases.seasonOfPhrase, // « de l'automne » / « de fin d'automne et début d'hiver »
                 existingSelection: existing
                     ? {
                         selectedDishIds: existing.selectedDishIds,

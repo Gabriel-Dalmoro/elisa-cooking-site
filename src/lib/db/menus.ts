@@ -3,7 +3,7 @@ import { getSupabaseAdmin } from '../supabase/admin';
 import { cleanFridgeDays, DishVariant, MenuStatus, WeeklyDish, WeeklyMenuData } from '../types/cooking-ops';
 import { isDietKey, menuDietIssues } from '../diets';
 import { normalize } from '../grocery/parse';
-import { getCurrentWeekStart, getWeekBoundsForStart, seasonOf } from '../dateUtils';
+import { getCurrentWeekStart, getWeekBoundsForStart, isSeasonalAgain } from '../dateUtils';
 import { markDishesUsed, saveDishesToVault } from './vault';
 
 /**
@@ -241,8 +241,9 @@ export interface PastDish {
 }
 
 /**
- * Dishes from menus before this week, in the same season (any year), most recent first,
- * one per dish name. Clients can pick one as their custom dish (Elisa only cooks seasonal produce).
+ * Dishes from menus before this week that are in season again, most recent first, one per dish name.
+ * Clients can pick one as their custom dish (Elisa only cooks seasonal produce): see isSeasonalAgain —
+ * cooked at about the same time of year, so the weeks between two seasons offer both.
  * Only menus that were shown to clients (open or closed) count, never drafts.
  */
 export async function listPastSeasonDishes(weekStart: string): Promise<PastDish[]> {
@@ -254,14 +255,13 @@ export async function listPastSeasonDishes(weekStart: string): Promise<PastDish[
         .order('week_start', { ascending: false });
     if (error) throw new Error(`Lecture des anciens menus impossible : ${error.message}`);
 
-    const season = seasonOf(weekStart);
     const seen = new Set<string>();
     const out: PastDish[] = [];
     for (const menu of (data as MenuRow[]).map(rowToMenu)) {
-        if (seasonOf(menu.weekStart) !== season) continue;
         for (const dish of menu.recipes) {
             const key = dish.name.trim().toLowerCase();
-            if (seen.has(key)) continue;
+            if (!key || seen.has(key)) continue;
+            if (!isSeasonalAgain(weekStart, menu.weekStart)) continue;
             seen.add(key);
             out.push({ weekStart: menu.weekStart, dish });
         }
@@ -271,7 +271,7 @@ export async function listPastSeasonDishes(weekStart: string): Promise<PastDish[
 
 /** One past dish, if it really is a same-season dish from an earlier published menu. */
 export async function findPastSeasonDish(forWeekStart: string, fromWeekStart: string, dishId: string): Promise<WeeklyDish | null> {
-    if (fromWeekStart >= forWeekStart || seasonOf(fromWeekStart) !== seasonOf(forWeekStart)) return null;
+    if (fromWeekStart >= forWeekStart || !isSeasonalAgain(forWeekStart, fromWeekStart)) return null;
     const menu = await getMenu(fromWeekStart);
     if (menu.status === 'draft') return null;
     return menu.recipes.find(d => d.id === dishId) || null;

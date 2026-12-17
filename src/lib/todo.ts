@@ -7,6 +7,7 @@ import { addDaysIso } from './db/series';
 import { refundsForSessions, listUnpaidRefunds } from './db/refunds';
 import { getParisDateTimeInfo, getWeekStartForDate } from './dateUtils';
 import { weekGuide } from './refunds/guide';
+import { BUSINESS_OPTIONS } from './businessOptions';
 import type { BookingSession } from './types/cooking-ops';
 
 /**
@@ -77,10 +78,10 @@ export function computeTodo(input: TodoInput): TodoItem[] {
     const sessions = input.sessions.filter(s => s.clientId);
 
     // ---- after the sessions (Elisa): receipts, then the refund
-    if (input.owner) {
+    // Receipts and refunds: only for a business that does its clients' groceries
+    if (input.owner && BUSINESS_OPTIONS.groceries) {
         const done = sessions.filter(isOver);
         const noTicket = done.filter(s => !input.refunds[s.id]);
-        const toSend = done.filter(s => input.refunds[s.id]?.status === 'draft');
         if (noTicket.length) {
             const oldest = noTicket[0].dateIso;
             const one = noTicket.length === 1 ? noTicket[0] : null;
@@ -90,20 +91,8 @@ export function computeTodo(input: TodoInput): TodoItem[] {
                 icon: 'receipt',
                 title: one ? `Ajouter le ticket de ${firstName(nameOf(one))}` : `Ajouter les tickets de ${list(noTicket.map(s => firstName(nameOf(s))))}`,
                 detail: one ? `Séance ${when(one.dateIso, today)}${one.dateIso === today ? ` · ${one.timeSlot.toLowerCase()}` : ''}` : `${noTicket.length} séances depuis ${when(oldest, today)}`,
-                href: one ? `/admin/remboursements?session=${encodeURIComponent(one.id)}` : '/admin/remboursements',
+                href: one ? `/admin/apres-seance/${encodeURIComponent(one.id)}` : '/admin/apres-seance',
                 action: one ? 'Ajouter' : 'Ouvrir'
-            });
-        }
-        if (toSend.length) {
-            const one = toSend.length === 1 ? toSend[0] : null;
-            items.push({
-                id: `send:${toSend.map(s => s.id).join(',')}`,
-                urgency: 82,
-                icon: 'send',
-                title: one ? `Envoyer les courses à ${firstName(nameOf(one))}` : `Envoyer les courses à ${list(toSend.map(s => firstName(nameOf(s))))}`,
-                detail: one ? `${input.refunds[one.id].total.toFixed(2).replace('.', ',')} € · le ticket est prêt` : `${toSend.length} demandes prêtes à envoyer`,
-                href: one ? `/admin/remboursements?session=${encodeURIComponent(one.id)}` : '/admin/remboursements',
-                action: 'Envoyer'
             });
         }
         for (const r of input.unpaid) {
@@ -113,8 +102,8 @@ export function computeTodo(input: TodoInput): TodoItem[] {
                 urgency: Math.min(70, 45 + days * 2),
                 icon: 'euro',
                 title: `Relancer ${firstName(r.clientName)}`,
-                detail: `${r.total.toFixed(2).replace('.', ',')} € de courses, envoyé il y a ${days} jours`,
-                href: r.sessionId ? `/admin/remboursements?session=${encodeURIComponent(r.sessionId)}` : '/admin/remboursements',
+                detail: `${r.total.toFixed(2).replace('.', ',')} € de courses, pas encore remboursé (séance il y a ${days} jours)`,
+                href: r.sessionId ? `/admin/apres-seance/${encodeURIComponent(r.sessionId)}` : '/admin/apres-seance',
                 action: 'Voir'
             });
         }
@@ -159,8 +148,8 @@ export function computeTodo(input: TodoInput): TodoItem[] {
                 urgency: 58,
                 icon: 'flame',
                 title: `${count} plat${count > 1 ? 's' : ''} à vérifier dans le guide de réchauffage`,
-                detail: 'Pour l’envoyer avec les courses après les séances',
-                href: `/admin/guide?week=${week}`,
+                detail: 'De nouveaux plats cette semaine : un coup d’œil, puis « C’est bon »',
+                href: `/admin/apres-seance/guide?week=${week}`,
                 action: 'Vérifier'
             });
         }

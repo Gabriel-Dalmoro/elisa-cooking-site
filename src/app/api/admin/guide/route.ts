@@ -1,21 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireOwner } from '@/lib/auth';
+import { requireStaff } from '@/lib/auth';
+import { isOwner } from '@/lib/access';
 import { getWeekStartForDate } from '@/lib/dateUtils';
 import { todayParis } from '@/lib/db/booking';
 import { weekGuide } from '@/lib/refunds/guide';
 import { saveClosing, saveDishCard, saveGuideWeek } from '@/lib/refunds/reheat';
 
 /**
- * The weekly reheating guide (Elisa only).
- * GET ?week=YYYY-MM-DD (default: this week) → the week's « Conseil de la Cheffe » and its menu's dishes,
- *     each with its card (or the template of its kind, to check)
- * PUT { weekStart, week: { greeting, tips } } · { dish: { name, card } } · { closing }
+ * The reheating guide's content (used by « Après la séance »).
+ * GET ?week=YYYY-MM-DD → that week's « Conseil de la Cheffe » and every dish of its menu (the team)
+ * PUT { dish: { name, card } } (the team) · { weekStart, week: { greeting, tips } } · { closing } (owner)
  */
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const err = (e: unknown, status = 400) => NextResponse.json({ error: e instanceof Error ? e.message : 'Erreur serveur' }, { status });
 
 export async function GET(req: NextRequest) {
-    const denied = await requireOwner();
+    const { denied } = await requireStaff();
     if (denied) return denied;
     try {
         const asked = req.nextUrl.searchParams.get('week');
@@ -27,11 +27,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-    const denied = await requireOwner();
+    const { staff, denied } = await requireStaff();
     if (denied) return denied;
     try {
         const body = await req.json();
+        // A dish's card: anyone in the team who cooks it. The week's tip and the closing words: the owner.
         if (body.dish && typeof body.dish.name === 'string') await saveDishCard(body.dish.name, body.dish.card || {});
+        else if (!isOwner(staff)) return err(new Error('Réservé à la responsable'), 403);
         else if (body.week && typeof body.weekStart === 'string' && ISO.test(body.weekStart)) await saveGuideWeek(getWeekStartForDate(body.weekStart), body.week);
         else if (typeof body.closing === 'string') await saveClosing(body.closing);
         else return err(new Error('Données invalides'));
