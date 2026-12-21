@@ -81,7 +81,7 @@ export const NAV_GROUPS: NavGroup[] = [
         id: 'promotion',
         title: 'Promotion',
         items: [
-            { href: '/admin/menu-visuel?offset=1', icon: ImageIcon, label: 'Visuel du menu', description: 'L’image du menu de la semaine, pour Instagram et WhatsApp.', roles: OWNER, module: 'marketing' },
+            { href: '/admin/menu-visuel', icon: ImageIcon, label: 'Visuel du menu', description: 'L’image du menu de la semaine, pour Instagram et WhatsApp.', roles: OWNER, module: 'marketing' },
             { href: '/admin/carte-cadeau-manuel', icon: Gift, label: 'Cartes cadeaux', description: 'Créer une carte cadeau à la main.', roles: OWNER, module: 'gift_cards', rare: true },
             { href: '/welcome-villa', icon: BookHeart, label: 'Fiches location', description: 'Les fiches d’accueil pour les locations (Airbnb, gîtes).', roles: OWNER, module: 'rental_sheets', rare: true }
         ]

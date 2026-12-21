@@ -289,11 +289,14 @@ export function seasonsInPlay(dateIso: string): Season[] {
 
 /**
  * Can a dish cooked the week of `cookedIso` be offered again the week of `forIso`?
- * Yes if it was cooked at about the same time of year (6 weeks either side, any year): a summer dish
- * never comes back in winter, but late-autumn dishes stay offered in early winter. Nothing to set up.
+ * Yes if it was cooked in the same season (any year, with the 3 weeks of overlap around a change of
+ * season: the whole autumn is still offered in early winter), or at about the same time of year
+ * (6 weeks either side). A summer dish never comes back in winter. Nothing to set up.
  */
 export function isSeasonalAgain(forIso: string, cookedIso: string): boolean {
-    return daysApartInYear(forIso, cookedIso) <= SAME_TIME_DAYS;
+    if (daysApartInYear(forIso, cookedIso) <= SAME_TIME_DAYS) return true;
+    const now = seasonsInPlay(forIso);
+    return seasonsInPlay(cookedIso).some(s => now.includes(s));
 }
 
 /** « cet automne », « cet hiver »… for client-facing text. */

@@ -5,6 +5,8 @@ import { useParams } from 'next/navigation';
 import { allergyOptions } from '@/lib/allergies';
 import CustomAllergyInput from '@/components/CustomAllergyInput';
 import PastDishPicker, { PastDishOption } from '@/components/client/PastDishPicker';
+import MyDishes, { HeartButton } from '@/components/client/MyDishes';
+import { heartKey, type PastWeekChoice } from '@/lib/hearts';
 import { 
     Check, 
     Sparkles, 
@@ -23,7 +25,8 @@ import {
     History,
     X,
     Refrigerator,
-    Snowflake
+    Snowflake,
+    Clock
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -129,6 +132,25 @@ export default function ClientMenuSelectionPage() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isConfirmOpen, setIsConfirmOpen] = useState(false);
     const [isAllergyModalOpen, setIsAllergyModalOpen] = useState(false);
+    // ♥ dishes (by name) and the client's earlier choices, for « Mes plats »
+    const [hearts, setHearts] = useState<string[]>([]);
+    const [history, setHistory] = useState<PastWeekChoice[]>([]);
+    const isHearted = (name: string) => hearts.some(h => heartKey(h) === heartKey(name));
+    const toggleHeart = async (name: string) => {
+        const on = !isHearted(name);
+        const before = hearts;
+        setHearts(on ? [name, ...hearts] : hearts.filter(h => heartKey(h) !== heartKey(name)));
+        try {
+            const res = await fetch('/api/cooking-ops/client/hearts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token, name, on })
+            });
+            if (!res.ok) throw new Error();
+        } catch {
+            setHearts(before); // not saved: put it back as it was
+        }
+    };
 
     useEffect(() => {
         async function loadData() {
@@ -141,6 +163,8 @@ export default function ClientMenuSelectionPage() {
                 }
                 const data = await res.json();
                 setClient(data.client);
+                setHearts(Array.isArray(data.hearts) ? data.hearts : []);
+                setHistory(Array.isArray(data.history) ? data.history : []);
                 setMenuState(data.state);
                 setClosedWeekLabel(data.weekLabel || null);
                 const openWeeks: PublicWeek[] = data.state === 'open' ? data.weeks || [] : [];
@@ -360,7 +384,7 @@ export default function ClientMenuSelectionPage() {
 
     if (menuState !== 'open' || !menu) {
         return (
-            <div className="min-h-screen bg-[#faf8f5] flex items-center justify-center p-4">
+            <div className="min-h-screen bg-[#faf8f5] flex flex-col items-center justify-center gap-5 p-4">
                 <Card className="max-w-md w-full p-8 text-center bg-white shadow-lg border-stone-200 rounded-3xl">
                     {menuState === 'closed' ? (
                         <Lock className="w-12 h-12 text-stone-400 mx-auto mb-4" />
@@ -376,6 +400,7 @@ export default function ClientMenuSelectionPage() {
                             : `Le menu de la semaine n’est pas encore disponible. ${cook} vous enverra ce lien dès qu’il sera prêt.`}
                     </p>
                 </Card>
+                <div className="max-w-md w-full"><MyDishes hearts={hearts} history={history} isHearted={isHearted} onToggle={toggleHeart} /></div>
             </div>
         );
     }
@@ -502,6 +527,7 @@ export default function ClientMenuSelectionPage() {
                             </Button>
                         )}
                     </Card>
+                    <MyDishes hearts={hearts} history={history} isHearted={isHearted} onToggle={toggleHeart} />
                 </div>
             </div>
         );
@@ -539,6 +565,10 @@ export default function ClientMenuSelectionPage() {
                                     <> Envie d&apos;autre chose ? Vous pouvez remplacer <strong>un</strong> des plats par un plat sur mesure
                                     {pastDishes.length > 0 ? <>, ou par un plat déjà cuisiné {menu.seasonPhrase}</> : null} (en bas de la liste).</>
                                 )}
+                            </p>
+                            <p className="mt-3 text-xs sm:text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-start gap-2">
+                                <Clock className="w-4 h-4 shrink-0 mt-0.5" />
+                                <span>Merci de choisir vos plats <strong>au moins 48 h avant la séance</strong>. Sinon, ils seront choisis pour vous.</span>
                             </p>
                         </div>
 
@@ -649,7 +679,7 @@ export default function ClientMenuSelectionPage() {
                         Les {menu.dishes.length} Recettes de la semaine
                     </h2>
                     <span className="text-xs text-stone-500 font-medium">
-                        Cochez vos plats favoris
+                        Cochez vos plats · ♥ ceux que vous adorez
                     </span>
                 </div>
 
@@ -722,6 +752,7 @@ export default function ClientMenuSelectionPage() {
                                             </div>
                                         )}
                                     </div>
+                                    <HeartButton name={dish.name} hearted={isHearted(dish.name)} onToggle={toggleHeart} />
                                 </div>
                             </div>
                         );
@@ -838,6 +869,8 @@ export default function ClientMenuSelectionPage() {
                         className="w-full text-xs p-3 rounded-2xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-amber-500 text-stone-800"
                     />
                 </div>
+
+                <MyDishes hearts={hearts} history={history} isHearted={isHearted} onToggle={toggleHeart} />
             </main>
 
             {/* Sticky Bottom Bar */}

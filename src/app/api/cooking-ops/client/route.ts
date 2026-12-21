@@ -7,6 +7,7 @@ import { ClientProfile, WeeklyDish } from '@/lib/types/cooking-ops';
 import { chosenVersion, menuForClient } from '@/lib/diets';
 import { alignSelectionToMenu } from '@/lib/chosenDishes';
 import { listSessions } from '@/lib/db/sessions';
+import { listHearts, listPastChoices } from '@/lib/db/hearts';
 
 /** Dishes to choose that week: what Elisa set for that week's session only, else the client's formula. */
 async function dishCountForWeek(client: ClientProfile, weekStart: string): Promise<number> {
@@ -17,7 +18,7 @@ async function dishCountForWeek(client: ClientProfile, weekStart: string): Promi
 }
 import { getStaffMember } from '@/lib/db/staff';
 import { effectiveRecipe } from '@/lib/grocery/recipe';
-import { getWeekBoundsForStart, getWeekOffsetForDate, isMondayIso, seasonPhrases } from '@/lib/dateUtils';
+import { getCurrentWeekStart, getWeekBoundsForStart, getWeekOffsetForDate, isMondayIso, seasonPhrases } from '@/lib/dateUtils';
 
 /**
  * PUBLIC endpoint behind the client's personal link (/choisir/[token]).
@@ -73,9 +74,16 @@ export async function GET(req: NextRequest) {
             return NextResponse.json(NOT_FOUND, { status: 404 });
         }
 
-        const facing = await getClientFacingMenu();
+        // ♥ dishes and « Mes plats » (the client's earlier choices): shown whatever the menu's state
+        const [facing, hearts, history] = await Promise.all([
+            getClientFacingMenu(),
+            listHearts(client.id),
+            listPastChoices(client.id, getCurrentWeekStart())
+        ]);
+        const mine = { hearts: hearts.map(h => h.name), history };
         if (facing.state !== 'open') {
             return NextResponse.json({
+                ...mine,
                 client: await toPublicClient(client),
                 state: facing.state,
                 weekLabel: facing.state === 'closed' ? facing.menu.weekLabel : null
@@ -125,7 +133,7 @@ export async function GET(req: NextRequest) {
                     : null
             };
         }));
-        return NextResponse.json({ client: await toPublicClient(client), state: 'open', weeks });
+        return NextResponse.json({ ...mine, client: await toPublicClient(client), state: 'open', weeks });
     } catch (error) {
         console.error('Error fetching client cooking data:', error);
         return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });

@@ -65,3 +65,30 @@ export async function saveFeedback(input: FeedbackInput): Promise<{ saved: boole
     }
     return { saved, notified };
 }
+
+// ---------------------------------------------------------------- the developer's to-do list (Usage page)
+
+/** new = Pas commencé, seen = En cours, done = Fait (the values already allowed by migration 013). */
+export type FeedbackStatus = 'new' | 'seen' | 'done';
+export interface FeedbackItem { id: string; staffId: string | null; authorName: string; page: string; message: string; status: FeedbackStatus; createdAt: string }
+
+/** Every message from the team, newest first, whatever the period: nothing gets lost until it's done. */
+export async function listFeedbackItems(): Promise<FeedbackItem[]> {
+    const { data, error } = await getSupabaseAdmin()
+        .from('feedback')
+        .select('id, staff_id, author_name, page, message, status, created_at')
+        .eq('is_test', false)
+        .order('created_at', { ascending: false })
+        .limit(1000);
+    if (error) throw new Error(error.message);
+    return (data as { id: string; staff_id: string | null; author_name: string | null; page: string | null; message: string; status: string; created_at: string }[]).map(r => ({
+        id: r.id, staffId: r.staff_id, authorName: r.author_name || '—', page: r.page || '', message: r.message,
+        status: r.status === 'seen' || r.status === 'done' ? r.status : 'new', createdAt: r.created_at
+    }));
+}
+
+export async function setFeedbackStatus(id: string, status: FeedbackStatus): Promise<void> {
+    if (!UUID.test(id)) throw new Error('Unknown message');
+    const { error } = await getSupabaseAdmin().from('feedback').update({ status }).eq('id', id);
+    if (error) throw new Error(error.message);
+}
