@@ -1,4 +1,6 @@
 import { NAV_GROUPS } from '@/lib/adminNav';
+import FeedbackBoard from './FeedbackBoard';
+import { listFeedbackItems, type FeedbackItem } from '@/lib/db/feedback';
 import { developerUserIds, listEvents, listTeamFeedback, listViews, pageLabel, type AppEvent, type FeedbackRow, type View } from '@/lib/usage';
 import { listStaff } from '@/lib/db/staff';
 
@@ -50,6 +52,8 @@ export default async function UsageReport({ days, who, me }: { days: number; who
     const [{ events: allEvents, missing: eventsMissing }, allFeedback, staff, devIds] = await Promise.all([
         listEvents(days), listTeamFeedback(days).catch(() => [] as FeedbackRow[]), listStaff().catch(() => []), developerUserIds()
     ]);
+    // The to-do list ignores the period: a message stays until it's marked done
+    const feedbackItems = (await listFeedbackItems().catch(() => [] as FeedbackItem[])).filter(f => me || !devIds.has(f.staffId || ''));
 
     // People: the team; the developer's own visits are hidden unless « Avec moi »
     const keyOf = (id: string | null, name: string | null) => id || `name:${name || '—'}`;
@@ -273,19 +277,12 @@ export default async function UsageReport({ days, who, me }: { days: number; who
                             )}
                         </section>
 
-                        {/* What they said */}
-                        {feedback.length > 0 && (
-                            <section className={card}>
-                                <h2 className="t-label mb-3">What they wrote to you</h2>
-                                <ul className="space-y-3">
-                                    {feedback.map((f, i) => (
-                                        <li key={i} className="rounded-2xl bg-stone-50 border border-stone-100 p-3">
-                                            <p className="text-sm text-stone-900 whitespace-pre-line">« {f.message} »</p>
-                                            <p className="t-meta mt-1">{nameOf(f.staff_id, f.author_name)} · {when(f.created_at)}{f.page ? ` · ${pageLabel(f.page.replace(/^https?:\/\/[^/]+/, '').split('?')[0])}` : ''}</p>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </section>
+                        {/* What they said: a to-do list, all time */}
+                        {feedbackItems.length > 0 && (
+                            <FeedbackBoard
+                                initial={feedbackItems}
+                                pageLabels={Object.fromEntries(feedbackItems.map(f => [f.id, pageLabel(f.page.replace(/^https?:\/\/[^/]+/, '').split('?')[0])]))}
+                            />
                         )}
 
                         {/* Visits, step by step */}

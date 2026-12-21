@@ -74,6 +74,8 @@ export default function ClientDirectoryPage() {
     // Modal state for single client create/edit
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingClient, setEditingClient] = useState<ClientProfile | null>(null);
+    // ♥ dishes each client tapped on their choice link (client id → dish names)
+    const [hearts, setHearts] = useState<Record<string, string[]>>({});
     const [formName, setFormName] = useState('');
     const [formPhone, setFormPhone] = useState('');
     const [formEmail, setFormEmail] = useState('');
@@ -106,6 +108,7 @@ export default function ClientDirectoryPage() {
         try {
             setLoading(true);
             setLoadError(null);
+            fetch('/api/cooking-ops/admin/hearts').then(r => (r.ok ? r.json() : null)).then(d => d?.hearts && setHearts(d.hearts)).catch(() => {});
             const res = await fetch('/api/cooking-ops/admin');
             if (!res.ok) throw new Error('Erreur de chargement');
             const data = await res.json();
@@ -725,6 +728,11 @@ export default function ClientDirectoryPage() {
                                                         <span className="font-semibold text-stone-600">Aversion:</span> {client.dislikes}
                                                     </div>
                                                 )}
+                                                {(hearts[client.id] || []).length > 0 && (
+                                                    <div className="text-[11px] text-stone-500 truncate mt-0.5" title={hearts[client.id].join(', ')}>
+                                                        <span className="font-semibold text-[#E1567A]">♥</span> {hearts[client.id].join(', ')}
+                                                    </div>
+                                                )}
                                             </td>
 
                                             {/* Phone */}
@@ -897,6 +905,11 @@ export default function ClientDirectoryPage() {
                                             {client.dislikes && (
                                                 <div className="text-xs text-stone-600">
                                                     <span className="font-semibold text-stone-700">Aversions :</span> {client.dislikes}
+                                                </div>
+                                            )}
+                                            {(hearts[client.id] || []).length > 0 && (
+                                                <div className="text-xs text-stone-600">
+                                                    <span className="font-semibold text-[#E1567A]">♥ Adore :</span> {hearts[client.id].join(', ')}
                                                 </div>
                                             )}
                                         </div>

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireStaff } from '@/lib/auth';
-import { saveFeedback } from '@/lib/db/feedback';
+import { saveFeedback, setFeedbackStatus, type FeedbackStatus } from '@/lib/db/feedback';
+import { getCurrentStaff } from '@/lib/auth';
+import { isDeveloper } from '@/lib/usage';
 
 /** POST { message, page } — anyone on the team leaves an idea or reports a problem. */
 export async function POST(req: NextRequest) {
@@ -24,5 +26,18 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true });
     } catch {
         return NextResponse.json({ error: 'Message non envoyé' }, { status: 400 });
+    }
+}
+
+/** PATCH { id, status } — the developer marks a message Pas commencé / En cours / Fait (Usage page). */
+export async function PATCH(req: NextRequest) {
+    if (!isDeveloper(await getCurrentStaff())) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    try {
+        const { id, status } = await req.json();
+        if (typeof id !== 'string' || !['new', 'seen', 'done'].includes(status)) return NextResponse.json({ error: 'Invalid' }, { status: 400 });
+        await setFeedbackStatus(id, status as FeedbackStatus);
+        return NextResponse.json({ success: true });
+    } catch (e) {
+        return NextResponse.json({ error: e instanceof Error ? e.message : 'Not saved' }, { status: 500 });
     }
 }

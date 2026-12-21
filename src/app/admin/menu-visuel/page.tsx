@@ -10,7 +10,9 @@ import {
     Edit3, 
     Palette, 
     Copy,
-    Eye
+    Eye,
+    ChevronLeft,
+    ChevronRight
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
@@ -28,16 +30,40 @@ export default function InstagramMenuGeneratorPage() {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const logoImgRef = useRef<HTMLImageElement | null>(null);
 
-    const loadMenu = async () => {
+    // Which week: 0 = this week. null until the first load has picked one.
+    const [offset, setOffset] = useState<number | null>(null);
+
+    const fetchMenu = async (o: number): Promise<WeeklyMenuData | null> => {
+        const res = await fetch(`/api/cooking-ops/admin/menu?offset=${o}`);
+        if (!res.ok) throw new Error('Erreur de chargement');
+        return (await res.json()).menu;
+    };
+
+    const loadMenu = async (wanted?: number) => {
         try {
             setLoading(true);
-            // Same week as the menu editor (?offset=, default: next week)
+            if (wanted !== undefined) {
+                setMenu(await fetchMenu(wanted));
+                setOffset(wanted);
+                return;
+            }
+            // From the menu editor: its week (?offset=). Otherwise the week clients see now:
+            // this week's menu once published, else next week's.
             const param = new URLSearchParams(window.location.search).get('offset');
-            const offset = param !== null && !isNaN(parseInt(param, 10)) ? parseInt(param, 10) : 1;
-            const res = await fetch(`/api/cooking-ops/admin/menu?offset=${offset}`);
-            if (!res.ok) throw new Error('Erreur de chargement');
-            const data = await res.json();
-            setMenu(data.menu);
+            if (param !== null && !isNaN(parseInt(param, 10))) {
+                const o = parseInt(param, 10);
+                setMenu(await fetchMenu(o));
+                setOffset(o);
+                return;
+            }
+            const current = await fetchMenu(0);
+            if (current && current.status !== 'draft' && current.recipes.length > 0) {
+                setMenu(current);
+                setOffset(0);
+            } else {
+                setMenu(await fetchMenu(1));
+                setOffset(1);
+            }
         } catch (e) {
             console.error('Error loading menu for flyer:', e);
         } finally {
@@ -207,9 +233,30 @@ export default function InstagramMenuGeneratorPage() {
         }
 
         // --- DISHES LIST RENDERER ---
-        let currentY = 475; // Starts with generous breathing room
+        // Everything must fit above the footer: with long names or many dishes, the text gets smaller
+        // (before, the last kinds — often Poisson and Végan — were drawn below the bottom of the image).
+        const top = 475;
+        const bottom = H - 190;
         const leftMargin = 105;
         const maxTextWidth = W - (leftMargin * 2);
+        const fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        const wrap = (text: string, size: number): string[] => {
+            ctx.font = `500 ${size}px ${fontFamily}`;
+            const lines: string[] = [];
+            let line = '';
+            for (const word of text.split(' ')) {
+                const test = line ? `${line} ${word}` : word;
+                if (line && ctx.measureText(test).width > maxTextWidth - 36) { lines.push(line); line = word; } else line = test;
+            }
+            if (line) lines.push(line);
+            return lines;
+        };
+        const kinds = ['Viande', 'Végétarien', 'Poisson', 'Végan'].filter(k => (grouped[k] || []).length > 0);
+        const heightAt = (k: number) => kinds.reduce((h, key) => h + 76 * k + 24 * k
+            + grouped[key].reduce((d, dish) => d + (wrap(dish.name, 35 * k).length - 1) * 48 * k + 66 * k, 0), 0);
+        let scale = 1;
+        while (scale > 0.5 && heightAt(scale) > bottom - top) scale -= 0.03;
+        let currentY = top;
 
         const categories = [
             { key: 'Viande', label: 'Viande' },
@@ -224,7 +271,7 @@ export default function InstagramMenuGeneratorPage() {
 
             // Category Title (Underlined Gold)
             ctx.fillStyle = '#E5B124';
-            ctx.font = 'bold 52px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.font = `bold ${Math.round(52 * scale)}px ${fontFamily}`;
             ctx.textAlign = 'center';
             ctx.fillText(label, W / 2, currentY);
 
@@ -237,42 +284,24 @@ export default function InstagramMenuGeneratorPage() {
             ctx.lineTo((W / 2) + (titleWidth / 2) + 12, currentY + 14);
             ctx.stroke();
 
-            currentY += 76;
+            currentY += 76 * scale;
 
             // Render Dish Bullets
             dishes.forEach(dish => {
-                // Bullet point
                 ctx.fillStyle = '#1C1917';
                 ctx.beginPath();
-                ctx.arc(leftMargin + 10, currentY - 12, 6, 0, Math.PI * 2);
+                ctx.arc(leftMargin + 10, currentY - 12 * scale, 6 * scale, 0, Math.PI * 2);
                 ctx.fill();
-
-                // Multi-line wrap
-                ctx.font = '500 35px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                const lines = wrap(dish.name, Math.round(35 * scale));
                 ctx.textAlign = 'left';
-
-                const words = dish.name.split(' ');
-                let line = '';
-                const dishLeft = leftMargin + 36;
-
-                for (let n = 0; n < words.length; n++) {
-                    const testLine = line + words[n] + ' ';
-                    const metrics = ctx.measureText(testLine);
-                    const testWidth = metrics.width;
-
-                    if (testWidth > maxTextWidth && n > 0) {
-                        ctx.fillText(line, dishLeft, currentY);
-                        line = words[n] + ' ';
-                        currentY += 48;
-                    } else {
-                        line = testLine;
-                    }
-                }
-                ctx.fillText(line, dishLeft, currentY);
-                currentY += 66; // Spacing between dishes
+                lines.forEach((l, i) => {
+                    ctx.fillText(l, leftMargin + 36, currentY);
+                    if (i < lines.length - 1) currentY += 48 * scale;
+                });
+                currentY += 66 * scale; // Spacing between dishes
             });
 
-            currentY += 24; // Spacing after category
+            currentY += 24 * scale; // Spacing after category
         });
 
         // --- FOOTER BRANDING (Above bottom safe zone) ---
@@ -418,7 +447,25 @@ export default function InstagramMenuGeneratorPage() {
 
                     {/* Right: Customizer & Dish Inspector */}
                     <div className="lg:col-span-5 space-y-5">
-                        
+                        {/* Which week's menu */}
+                        <div className="bg-white rounded-3xl p-3 border border-stone-200 shadow-sm flex items-center justify-between gap-2">
+                            <Button variant="ghost" size="icon" aria-label="Semaine précédente" disabled={loading || offset === null}
+                                onClick={() => offset !== null && loadMenu(offset - 1)} className="rounded-full h-11 w-11">
+                                <ChevronLeft className="w-5 h-5" />
+                            </Button>
+                            <div className="text-center min-w-0">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-[#E1567A]">
+                                    {offset === 0 ? 'Cette semaine' : offset === 1 ? 'Semaine prochaine' : offset === -1 ? 'Semaine dernière' : offset !== null && offset > 1 ? `Dans ${offset} semaines` : offset !== null ? `Il y a ${-offset} semaines` : ''}
+                                </p>
+                                <p className="text-sm font-semibold text-stone-900 truncate">{menu?.weekLabel || '…'}</p>
+                                {menu && !loading && menu.recipes.length === 0 && <p className="text-xs text-stone-500">Pas encore de plats cette semaine</p>}
+                            </div>
+                            <Button variant="ghost" size="icon" aria-label="Semaine suivante" disabled={loading || offset === null}
+                                onClick={() => offset !== null && loadMenu(offset + 1)} className="rounded-full h-11 w-11">
+                                <ChevronRight className="w-5 h-5" />
+                            </Button>
+                        </div>
+
                         {/* Customization Card */}
                         <div className="bg-white rounded-3xl p-6 border border-stone-200 shadow-sm space-y-4">
                             <h2 className="text-xs font-bold uppercase tracking-wider text-stone-700 flex items-center gap-2">
