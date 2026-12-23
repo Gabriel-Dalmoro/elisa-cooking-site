@@ -1,6 +1,7 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { ArrowLeft, Calendar, Clock } from "lucide-react";
 import { getPostBySlug } from "@/lib/notion";
 import * as motion from "framer-motion/client";
@@ -14,17 +15,19 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
     if (!post) {
         return {
-            title: "Article introuvable | Blog Chef Elisa",
+            title: "Article introuvable",
+            robots: { index: false },
         };
     }
 
-    const title = `${post.title} | Blog Chef Elisa`;
+    const title = post.title;
     const description = post.excerpt || `Découvrez l'article "${post.title}" sur le blog de Chef Elisa Batch Cooking.`;
     const authorName = post.author?.name || "Chef Elisa";
 
     return {
         title,
         description,
+        alternates: { canonical: `/blog/${slug}` },
         authors: [{ name: authorName }],
         openGraph: {
             title,
@@ -54,14 +57,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
     const { slug } = await params;
     const post = await getPostBySlug(slug);
 
-    if (!post) {
-        return (
-            <div className="min-h-screen bg-stone-50 pt-32 text-center">
-                <h1 className="text-2xl font-bold text-stone-900 mb-4">Article introuvable</h1>
-                <Link href="/blog" className="text-brand-rose font-bold">Retour au blog</Link>
-            </div>
-        );
-    }
+    if (!post) notFound();
 
     const authorName = post.author?.name || "Chef Elisa";
     const authorAvatar = post.author?.avatar || "/images/logo.jpg";

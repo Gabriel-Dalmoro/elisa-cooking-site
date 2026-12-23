@@ -1,11 +1,13 @@
+import { pageMetadata } from '@/lib/seo';
 import React from "react";
 import { MoveLeft, Scale, MapPin, Mail, Phone, Globe } from "lucide-react";
 import Link from "next/link";
 
-export const metadata = {
-    title: "Mentions Légales | Elisa Batch Cooking",
+export const metadata = pageMetadata({
+    title: "Mentions Légales",
     description: "Mentions légales du site internet Elisa Batch Cooking, Service à la Personne.",
-};
+    path: '/mentions-legales',
+});
 
 export default function MentionsLegalesPage() {
     return (

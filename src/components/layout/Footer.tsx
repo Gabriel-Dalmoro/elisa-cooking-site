@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Phone, Mail, Instagram, Facebook } from "lucide-react";
+import { ManageCookiesButton } from "@/components/analytics/ManageCookiesButton";
 
 export function Footer() {
     return (
@@ -69,6 +70,7 @@ export function Footer() {
                             <Link href="/mentions-legales" className="hover:text-brand-rose transition-colors">Mentions Légales</Link>
                             <Link href="/cgv" className="hover:text-brand-rose transition-colors">Conditions Générales de Vente</Link>
                             <Link href="/politique-de-confidentialite" className="hover:text-brand-rose transition-colors">Politique de Confidentialité</Link>
+                            <ManageCookiesButton className="text-left hover:text-brand-rose transition-colors" />
                             <Link href="/admin" rel="nofollow" className="hover:text-brand-rose transition-colors">Espace admin</Link>
                         </nav>
 

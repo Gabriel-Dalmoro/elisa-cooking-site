@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 export default function ContactPage() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSent, setIsSent] = useState(false);
+    const [submitError, setSubmitError] = useState("");
     const [formData, setFormData] = useState({
         name: "",
         email: "",
@@ -23,6 +24,7 @@ export default function ContactPage() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsSubmitting(true);
+        setSubmitError("");
 
         try {
             // Replace 'YOUR_FORMSPREE_ID' with your actual Formspree ID
@@ -44,10 +46,10 @@ export default function ContactPage() {
                 setIsSent(true);
                 setFormData({ name: "", email: "", subject: "", message: "" });
             } else {
-                alert("Une erreur est survenue lors de l'envoi de votre message.");
+                setSubmitError("Votre message n'est pas parti. Réessayez dans un instant, ou écrivez directement à contactchefelisa@gmail.com.");
             }
-        } catch (error) {
-            alert("Une erreur est survenue. Veuillez réessayer plus tard.");
+        } catch {
+            setSubmitError("Pas de connexion internet ? Votre message n'est pas parti. Réessayez dans un instant.");
         } finally {
             setIsSubmitting(false);
         }
@@ -272,6 +274,9 @@ export default function ContactPage() {
                                                     </span>
                                                 )}
                                             </Button>
+                                            {submitError && (
+                                                <p role="alert" className="mt-3 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{submitError}</p>
+                                            )}
                                         </div>
                                     </motion.form>
                                 ) : (

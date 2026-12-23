@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { HeroSection } from "@/components/home/HeroSection";
 import { ProcessSteps } from "@/components/home/ProcessSteps";
 import { ValueProps } from "@/components/home/ValueProps";
@@ -11,6 +12,16 @@ import { TestimonialsSection } from "@/components/home/TestimonialsSection";
 
 // Revalidate testimonials every 10 minutes
 export const revalidate = 600;
+
+// The home page keeps the full title from the layout (no " | Elisa Batch Cooking" added twice)
+export const metadata = {
+    ...pageMetadata({
+        title: 'Cheffe à Domicile & Batch Cooking à Annecy',
+        description: 'Simplifiez votre quotidien avec Elisa, votre cheffe à domicile à Annecy. Batch Cooking : des plats sains, frais et faits maison pour toute la semaine. Avance immédiate active : vous ne payez que 50 %.',
+        path: '/',
+    }),
+    title: { absolute: 'Elisa Batch Cooking | Cheffe à Domicile & Batch Cooking à Annecy' },
+};
 
 export default async function Home() {
   const testimonials = await getTestimonials();

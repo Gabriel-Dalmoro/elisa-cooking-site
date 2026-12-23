@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, ArrowRight, Car, Check, Clock, Flame, Lightbulb, ListTodo, PackageOpen, Search, Utensils } from "lucide-react";
+import { ArrowLeft, ArrowRight, Car, Check, Clock, Flame, Lightbulb, ListTodo, Loader2, PackageOpen, Search, Utensils } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PRICING_CONFIG, usePricingCalculation, getGroceryUnitCost } from "@/components/simulator/usePricingLogic";
 import { AddressAutocomplete } from "@/components/booking/AddressAutocomplete";
@@ -81,6 +81,9 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
     const [frequency, setFrequency] = useState<'weekly' | 'biweekly' | 'monthly'>('weekly');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isSubmitSuccess, setIsSubmitSuccess] = useState(false);
+    // While the request is sent: the button is locked, so a double tap never sends the request twice
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState("");
     const [isEligible, setIsEligible] = useState(true);
     const [addressDetails, setAddressDetails] = useState<{ address: string; distance: number | null; coords: [number, number] } | null>(null);
 
@@ -287,6 +290,9 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
 
     const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isSubmitting) return;
+        setIsSubmitting(true);
+        setSubmitError("");
         try {
             const frequencyMap: Record<string, string> = {
                 weekly: "Hebdomadaire",
@@ -385,10 +391,12 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
                 setAddressDetails(null);
                 setIsEligible(true);
             } else {
-                alert("Une erreur est survenue lors de l'envoi de votre demande.");
+                setSubmitError("Votre demande n'est pas partie. Réessayez dans un instant, ou écrivez à Elisa sur WhatsApp au 07 69 42 00 75.");
             }
-        } catch (error) {
-            alert("Une erreur est survenue. Veuillez réessayer plus tard.");
+        } catch {
+            setSubmitError("Pas de connexion internet ? Votre demande n'est pas partie. Réessayez dans un instant.");
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -1270,7 +1278,7 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
 
                                         <Button
                                             type="submit"
-                                            disabled={!addressDetails || !formData.ingredientConsent || !formData.termsConsent}
+                                            disabled={isSubmitting || !addressDetails || !formData.ingredientConsent || !formData.termsConsent}
                                             className={cn(
                                                 "w-full rounded-full py-8 h-auto text-xl shadow-2xl transition-all group relative overflow-hidden",
                                                 (addressDetails && formData.ingredientConsent && formData.termsConsent)
@@ -1285,10 +1293,14 @@ export function SimulatorForm({ promoConfig, leadMenu }: SimulatorFormProps) {
                                                 transition={{ type: "tween" }}
                                             />
                                             <span className="relative z-10 flex items-center justify-center">
-                                                {(addressDetails && formData.ingredientConsent && formData.termsConsent) ? "Recevoir mon devis gratuit" : "Veuillez compléter tous les champs"}
-                                                {(addressDetails && formData.ingredientConsent && formData.termsConsent) && <ArrowRight className="ml-2 h-6 w-6 transition-transform group-hover:translate-x-1" />}
+                                                {isSubmitting && <Loader2 className="mr-2 h-6 w-6 animate-spin" />}
+                                                {isSubmitting ? "Envoi en cours..." : (addressDetails && formData.ingredientConsent && formData.termsConsent) ? "Recevoir mon devis gratuit" : "Veuillez compléter tous les champs"}
+                                                {!isSubmitting && (addressDetails && formData.ingredientConsent && formData.termsConsent) && <ArrowRight className="ml-2 h-6 w-6 transition-transform group-hover:translate-x-1" />}
                                             </span>
                                         </Button>
+                                        {submitError && (
+                                            <p role="alert" className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{submitError}</p>
+                                        )}
                                         <div className="flex items-center justify-center gap-2 mt-4">
                                             <div className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                                             <p className="text-center text-[10px] text-stone-400 font-medium">

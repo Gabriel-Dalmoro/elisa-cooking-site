@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import { getPublicWeekMenu } from '@/lib/db/menus';
 import { WeeklyDish, WeeklyMenuData } from '@/lib/types/cooking-ops';
 import { ChefHat, Calendar, Utensils, ArrowRight } from 'lucide-react';
@@ -6,6 +7,12 @@ import { RecipeCard } from '@/components/menu/RecipeCard';
 
 // Refreshed every 5 minutes: a menu Elisa publishes in the admin shows up here on its own
 export const revalidate = 300;
+
+export const metadata = pageMetadata({
+    title: 'La carte de la semaine',
+    description: 'Les plats de saison qu’Elisa cuisine cette semaine à Annecy : recettes faites maison, adaptées à vos goûts et allergies.',
+    path: '/menu',
+});
 
 async function loadMenu(): Promise<WeeklyMenuData | null> {
     try {

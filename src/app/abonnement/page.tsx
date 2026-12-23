@@ -31,6 +31,7 @@ function fmt(n: number) {
 export default function AbonnementPage() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSent, setIsSent] = useState(false);
+    const [submitError, setSubmitError] = useState("");
     const [selectedFrequency, setSelectedFrequency] = useState<"monthly" | "biweekly" | "weekly">("biweekly");
     const [formData, setFormData] = useState({ name: "", email: "", consent: false });
 
@@ -38,6 +39,7 @@ export default function AbonnementPage() {
         e.preventDefault();
         if (!formData.consent) return;
         setIsSubmitting(true);
+        setSubmitError("");
 
         // Compute savings for the selected frequency
         const freq = FREQUENCIES.find((f) => f.id === selectedFrequency)!;
@@ -62,9 +64,9 @@ export default function AbonnementPage() {
                 }),
             });
             if (res.ok) setIsSent(true);
-            else alert("Une erreur est survenue. Veuillez contacter Elisa directement.");
+            else setSubmitError("Votre demande n'est pas partie. Réessayez dans un instant, ou écrivez à Elisa sur WhatsApp au 07 69 42 00 75.");
         } catch {
-            alert("Une erreur est survenue. Veuillez réessayer.");
+            setSubmitError("Pas de connexion internet ? Votre demande n'est pas partie. Réessayez dans un instant.");
         } finally {
             setIsSubmitting(false);
         }
@@ -286,6 +288,9 @@ export default function AbonnementPage() {
                                                         </span>
                                                     )}
                                                 </Button>
+                                                {submitError && (
+                                                    <p role="alert" className="mt-3 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{submitError}</p>
+                                                )}
                                             </div>
 
                                             <div className="text-center">

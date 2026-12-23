@@ -1,11 +1,13 @@
+import { pageMetadata } from '@/lib/seo';
 import React from "react";
 import { MoveLeft, ShieldAlert, Database, Cookie, UserCheck } from "lucide-react";
 import Link from "next/link";
 
-export const metadata = {
-    title: "Politique de Confidentialité | Elisa Batch Cooking",
+export const metadata = pageMetadata({
+    title: "Politique de Confidentialité",
     description: "Politique de confidentialité et protection des données personnelles (RGPD).",
-};
+    path: '/politique-de-confidentialite',
+});
 
 export default function PolitiqueConfidentialitePage() {
     return (
@@ -28,7 +30,7 @@ export default function PolitiqueConfidentialitePage() {
                             Politique de Confidentialité (RGPD)
                         </h1>
                         <p className="text-stone-500 text-lg">
-                            Dernière mise à jour : {new Date().toLocaleDateString('fr-FR')}
+                            Dernière mise à jour : 23 décembre 2026
                         </p>
                     </header>
 
@@ -91,8 +93,15 @@ export default function PolitiqueConfidentialitePage() {
                                 Nous utilisons des outils tiers sécurisés pour gérer notre activité. Ces sous-traitants sont conformes au RGPD :
                             </p>
                             <ul className="list-disc pl-6 space-y-2 text-lg">
+                                <li><strong>Vercel :</strong> Hébergement du site.</li>
+                                <li><strong>Supabase :</strong> Base de données où sont gardés vos demandes, vos choix de plats et vos rendez-vous.</li>
                                 <li><strong>n8n :</strong> Outil d'automatisation des formulaires et emails.</li>
+                                <li><strong>Formspree :</strong> Envoi des messages du formulaire de contact.</li>
+                                <li><strong>Resend :</strong> Envoi des e-mails (confirmations, choix des plats).</li>
+                                <li><strong>Google (Agenda, Sheets) :</strong> Organisation des rendez-vous et suivi des demandes.</li>
                                 <li><strong>Abby / Stripe :</strong> Plateforme de facturation et de paiement sécurisé en ligne.</li>
+                                <li><strong>Base Adresse Nationale (data.gouv.fr) :</strong> Suggestions d'adresse quand vous tapez la vôtre dans le simulateur.</li>
+                                <li><strong>Microsoft Clarity :</strong> Mesure des visites, seulement si vous l'acceptez (voir « Gestion des Cookies »).</li>
                             </ul>
                         </section>
 
@@ -105,7 +114,13 @@ export default function PolitiqueConfidentialitePage() {
                                 <h2 className="text-2xl font-black text-stone-900 m-0">5. Gestion des Cookies</h2>
                             </div>
                             <p className="text-lg">
-                                Notre site utilise des cookies techniques strictement nécessaires au bon fonctionnement de l'application web (ex: Vercel Analytics pour mesurer l'audience de manière anonyme). Nous n'utilisons pas de cookies de ciblage publicitaire nécessitant votre consentement préalable (pas de cookies de tiers).
+                                Nous mesurons l'audience du site avec <strong>Vercel Analytics</strong>, qui ne dépose aucun cookie et ne vous identifie pas.
+                            </p>
+                            <p className="text-lg">
+                                Avec votre accord seulement, nous utilisons aussi <strong>Microsoft Clarity</strong> pour comprendre comment le site est utilisé (pages vues, clics, défilement) et l'améliorer. Clarity dépose des cookies et peut enregistrer votre parcours sur les pages publiques. Il n'est jamais actif sur les pages contenant vos informations personnelles (lien de choix des plats, réservation, espace admin).
+                            </p>
+                            <p className="text-lg">
+                                Vous choisissez lors de votre première visite (« Accepter » ou « Refuser »). Votre choix est gardé 6 mois. Vous pouvez le changer à tout moment avec le lien « Gérer les cookies » en bas de chaque page. Nous n'utilisons aucun cookie publicitaire.
                             </p>
                         </section>
 
