@@ -9,6 +9,9 @@ export const metadata = pageMetadata({
     path: '/cgv',
 });
 
+// Change this date by hand only when the terms themselves change
+const CGV_UPDATED = '23 novembre 2026';
+
 export default function CGVPage() {
     return (
         <main className="min-h-screen bg-stone-50 py-16 md:py-24 relative overflow-hidden">
@@ -28,7 +31,7 @@ export default function CGVPage() {
                         </h1>
                         <div className="flex items-center gap-2 text-stone-400 font-medium text-sm">
                             <ClockIcon className="h-4 w-4" />
-                            Dernière mise à jour : {new Date().toLocaleDateString('fr-FR')}
+                            Dernière mise à jour : {CGV_UPDATED}
                         </div>
                     </header>
 
