@@ -81,7 +81,9 @@ type DishLike = Pick<WeeklyDish, 'ingredients' | 'instructions'>;
 export function dishConflicts(dish: DishLike, diets: DietKey[]): Partial<Record<DietKey, string[]>> {
     if (diets.length === 0) return {};
     const { ingredients } = effectiveRecipe(dish.ingredients || '', (dish.instructions || []).join('\n'));
-    const { items } = parseIngredients(ingredients);
+    // headingsAsItems: a line with no amount (« épeautre », « Pâte brisée ») reads as a sub-recipe
+    // title for the shopping list, but the dish still contains it, so it counts here
+    const { items } = parseIngredients(ingredients, { headingsAsItems: true });
     const out: Partial<Record<DietKey, string[]>> = {};
     for (const key of diets) {
         const def = DIET_BY_KEY.get(key);
@@ -105,23 +107,27 @@ export function neededDiets(dish: WeeklyDish, clientDiets: DietKey[], conflicts 
 
 /**
  * The version of a dish for a client: the original when it suits all their diets, otherwise the
- * variant that covers all the diets it needs (the most specific one). `covered` is false when no
- * version covers everything: Elisa sees it as « à adapter » for that client.
+ * variant that covers all the diets it needs (the most specific one). A version Elisa wrote for one
+ * of the client's diets is always used, even when the ingredient check found nothing: she knows
+ * her recipe better than the dictionary does. `covered` is false when no version covers what the
+ * check found: Elisa sees it as « à adapter » for that client.
  */
 export function pickVariant(dish: WeeklyDish, clientDiets: DietKey[], conflicts?: Partial<Record<DietKey, string[]>>) {
     const needed = neededDiets(dish, clientDiets, conflicts);
-    if (needed.length === 0) return { variant: undefined, needed, covered: true };
     const variants = dish.variants || [];
-    const full = variants
-        .filter(v => needed.every(d => v.diets.includes(d)))
-        .sort((a, b) => a.diets.length - b.diets.length);
-    if (full[0]) return { variant: full[0], needed, covered: true };
+    const wanted = clientDiets.filter(d => needed.includes(d) || variants.some(v => v.diets.includes(d)));
+    if (wanted.length === 0) return { variant: undefined, needed, covered: true };
+    const overlap = (v: DishVariant, diets: DietKey[]) => diets.filter(d => v.diets.includes(d)).length;
+    // Covers what the check found, and as many of the client's other written-for diets as possible
+    const covering = variants
+        .filter(v => needed.every(d => v.diets.includes(d)) && overlap(v, wanted) > 0)
+        .sort((a, b) => overlap(b, wanted) - overlap(a, wanted) || a.diets.length - b.diets.length);
+    if (covering[0]) return { variant: covering[0], needed, covered: true };
     // Nothing covers everything: the closest version is still better than the original
     const partial = variants
-        .map(v => ({ v, overlap: needed.filter(d => v.diets.includes(d)).length }))
-        .filter(x => x.overlap > 0)
-        .sort((a, b) => b.overlap - a.overlap || a.v.diets.length - b.v.diets.length);
-    return { variant: partial[0]?.v, needed, covered: false };
+        .filter(v => overlap(v, needed) > 0)
+        .sort((a, b) => overlap(b, needed) - overlap(a, needed) || overlap(b, wanted) - overlap(a, wanted) || a.diets.length - b.diets.length);
+    return { variant: partial[0], needed, covered: false };
 }
 
 /** Badge shown to the client on their version: « Adapté sans gluten pour vous ». */
