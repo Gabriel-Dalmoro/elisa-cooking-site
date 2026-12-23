@@ -87,14 +87,16 @@ export function Navbar() {
 
                     {/* Action Buttons */}
                     <div className="flex items-center gap-2">
-                        <div className="hidden sm:flex">
+                        {/* Always visible, phones included: the header stays on screen while scrolling */}
+                        <div className="flex">
                             <Button
                                 asChild
-                                className="rounded-full bg-brand-rose hover:bg-brand-rose/90 text-white text-xs font-bold px-6 h-10 shadow-md group transition-all"
+                                className="rounded-full bg-brand-rose hover:bg-brand-rose/90 text-white text-xs font-bold px-4 sm:px-6 h-10 shadow-md group transition-all"
                             >
                                 <Link href="/simulateur">
-                                    Simuler mon tarif
-                                    <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
+                                    <span className="sm:hidden">Mon tarif</span>
+                                    <span className="hidden sm:inline">Simuler mon tarif</span>
+                                    <ArrowRight className="ml-1.5 sm:ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
                                 </Link>
                             </Button>
                         </div>
@@ -105,7 +107,7 @@ export function Navbar() {
                                 <SheetTrigger asChild>
                                     <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full hover:bg-stone-100">
                                         <Menu className="h-5 w-5 text-stone-900" />
-                                        <span className="sr-only">Toggle menu</span>
+                                        <span className="sr-only">Ouvrir le menu</span>
                                     </Button>
                                 </SheetTrigger>
                                 <SheetContent side="right" className="flex flex-col w-full border-none bg-stone-50 p-0 sm:max-w-sm">

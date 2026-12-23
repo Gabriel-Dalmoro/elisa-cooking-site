@@ -1,11 +1,16 @@
+import { pageMetadata } from '@/lib/seo';
 import React from "react";
 import { MoveLeft, AlertCircle, ShieldCheck, Scale, CreditCard, CalendarClock, Euro, RefreshCcw, Gift } from "lucide-react";
 import Link from "next/link";
 
-export const metadata = {
-    title: "Conditions Générales de Vente | Elisa Batch Cooking",
+export const metadata = pageMetadata({
+    title: "Conditions Générales de Vente",
     description: "Conditions Générales de Vente et d'Utilisation des services Elisa Batch Cooking.",
-};
+    path: '/cgv',
+});
+
+// Change this date by hand only when the terms themselves change
+const CGV_UPDATED = '23 novembre 2026';
 
 export default function CGVPage() {
     return (
@@ -26,7 +31,7 @@ export default function CGVPage() {
                         </h1>
                         <div className="flex items-center gap-2 text-stone-400 font-medium text-sm">
                             <ClockIcon className="h-4 w-4" />
-                            Dernière mise à jour : {new Date().toLocaleDateString('fr-FR')}
+                            Dernière mise à jour : {CGV_UPDATED}
                         </div>
                     </header>
 

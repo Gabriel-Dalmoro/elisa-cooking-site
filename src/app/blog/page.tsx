@@ -1,8 +1,15 @@
+import { pageMetadata } from '@/lib/seo';
 import React from "react";
 import Image from "next/image";
 import { BlogList } from "@/components/blog/BlogList";
 import { getPosts } from "@/lib/notion";
 import * as motion from "framer-motion/client";
+
+export const metadata = pageMetadata({
+    title: 'Blog : conseils batch cooking et recettes',
+    description: 'Les conseils d’Elisa pour mieux manger toute la semaine : batch cooking, recettes de saison et astuces d’organisation.',
+    path: '/blog',
+});
 
 export default async function BlogPage() {
     const posts = await getPosts();

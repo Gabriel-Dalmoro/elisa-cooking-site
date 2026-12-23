@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+import { PRIVATE_PAGE } from '@/lib/seo';
 import { getCurrentStaff } from '@/lib/auth';
 import { listStaff } from '@/lib/db/staff';
 import AdminShell from '@/components/admin/AdminShell';
@@ -10,6 +12,9 @@ import { isDeveloper, shouldTrack } from '@/lib/usage';
 
 // Who is signed in changes per request
 export const dynamic = 'force-dynamic';
+
+// Private: never in search engines
+export const metadata: Metadata = { title: 'Espace admin', ...PRIVATE_PAGE };
 
 /**
  * Every admin page: the app frame (left menu, phone top and bottom bars) and who is signed in,
