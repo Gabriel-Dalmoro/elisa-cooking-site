@@ -136,6 +136,14 @@ export async function upsertSession(input: SessionInput): Promise<void> {
     if (error) throw new Error(`Enregistrement de la séance impossible : ${error.message}`);
 }
 
+export async function upsertSessions(sessions: SessionInput[]): Promise<void> {
+    if (sessions.length === 0) return;
+    const { error } = await getSupabaseAdmin()
+        .from('cooking_sessions')
+        .upsert(sessions.map(inputToRow), { onConflict: 'gcal_event_id' });
+    if (error) throw new Error(`Synchronisation des séances impossible : ${error.message}`);
+}
+
 /**
  * Makes the stored sessions of [startIso, endIso] match what Google Calendar returned:
  * upserts every event, and removes sessions whose event was deleted or moved out of the range.
@@ -144,25 +152,22 @@ export async function upsertSession(input: SessionInput): Promise<void> {
 export async function replaceSessionsForRange(startIso: string, endIso: string, sessions: SessionInput[]): Promise<void> {
     const supabase = getSupabaseAdmin();
 
-    if (sessions.length > 0) {
-        const { error } = await supabase
-            .from('cooking_sessions')
-            .upsert(sessions.map(inputToRow), { onConflict: 'gcal_event_id' });
-        if (error) throw new Error(`Synchronisation des séances impossible : ${error.message}`);
-    }
+    await upsertSessions(sessions);
 
-    let staleQuery = supabase
+    // Compared here rather than in the query: two months of event ids would not fit in one request
+    const { data, error } = await supabase
         .from('cooking_sessions')
-        .delete()
+        .select('id, gcal_event_id')
         .gte('date', startIso)
         .lte('date', endIso)
         .not('gcal_event_id', 'is', null);
-    if (sessions.length > 0) {
-        const quotedIds = sessions.map(s => `"${s.gcalEventId.replace(/"/g, '')}"`).join(',');
-        staleQuery = staleQuery.not('gcal_event_id', 'in', `(${quotedIds})`);
+    if (error) throw new Error(`Nettoyage des séances impossible : ${error.message}`);
+    const current = new Set(sessions.map(s => s.gcalEventId));
+    const stale = (data as { id: string; gcal_event_id: string }[]).filter(r => !current.has(r.gcal_event_id)).map(r => r.id);
+    for (let i = 0; i < stale.length; i += 50) {
+        const { error: deleteError } = await supabase.from('cooking_sessions').delete().in('id', stale.slice(i, i + 50));
+        if (deleteError) throw new Error(`Nettoyage des séances impossible : ${deleteError.message}`);
     }
-    const { error: deleteError } = await staleQuery;
-    if (deleteError) throw new Error(`Nettoyage des séances impossible : ${deleteError.message}`);
 }
 
 export async function setSessionIgnored(id: string, ignored: boolean): Promise<void> {

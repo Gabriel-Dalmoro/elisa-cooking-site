@@ -25,10 +25,12 @@ const blank = (): Draft => ({ key: `new-${++seq}`, shop: '', amount: '', photo: 
  * The receipts of one session. Several receipts are fine (two shops,
  * the market and the supermarket…): each its photo, shop and amount; the refund is their total.
  */
-export default function TicketDialog({ row, onClose, onSaved, onDelete }: {
+export default function TicketDialog({ row, travelFee, canRemember, onClose, onSaved, onDelete }: {
     row: Row;
+    travelFee: number | null;  // the client's usual travel fee: filled in by itself on a new refund
+    canRemember: boolean;      // the owner can keep a new amount for next time
     onClose: () => void;
-    onSaved: (id: string) => void;
+    onSaved: (id: string, warning?: string) => void;
     onDelete: (refund: Refund) => void;
 }) {
     const r = row.refund;
@@ -39,7 +41,9 @@ export default function TicketDialog({ row, onClose, onSaved, onDelete }: {
         }))
         : [blank()]);
     const [pastry, setPastry] = useState(toField(r?.pastryAmount));
-    const [travel, setTravel] = useState(toField(r?.travelAmount));
+    const [travel, setTravel] = useState(toField(r ? r.travelAmount : travelFee));
+    // First amount for this client: kept unless unticked. A different one: just this time unless ticked.
+    const [remember, setRemember] = useState(travelFee === null);
     const [saving, setSaving] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     const [phone, setPhone] = useState(false);
@@ -53,6 +57,7 @@ export default function TicketDialog({ row, onClose, onSaved, onDelete }: {
     const amounts = receipts.map(d => parseAmount(d.amount));
     const groceries = amounts.reduce<number>((s, a) => s + (a || 0), 0);
     const total = groceries + (parseAmount(pastry) || 0) + (parseAmount(travel) || 0);
+    const newFee = canRemember && travel !== '' && (parseAmount(travel) || 0) > 0 && parseAmount(travel) !== travelFee;
     const busy = receipts.some(d => d.reading);
     const complete = receipts.length > 0 && amounts.every(a => a !== null);
 
@@ -100,22 +105,22 @@ export default function TicketDialog({ row, onClose, onSaved, onDelete }: {
                 body: JSON.stringify({
                     sessionId: row.sessionId,
                     receipts: receipts.map((d, i) => ({ id: d.id, shop: d.shop, amount: amounts[i], photo: d.photo })),
-                    pastryAmount: parseAmount(pastry), travelAmount: parseAmount(travel)
+                    pastryAmount: parseAmount(pastry), travelAmount: parseAmount(travel), rememberTravel: newFee && remember
                 })
             });
             const d = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(d.error || 'Enregistrement impossible');
-            onSaved(d.id);
+            onSaved(d.id, d.warning);
         } catch (e) {
             setProblem(e instanceof Error ? e.message : 'Enregistrement impossible');
             setSaving(false);
         }
     };
 
-    const extra = (label: string, value: string, set: (v: string) => void) => (
+    const extra = (label: string, value: string, set: (v: string) => void, usual: number | null = null) => (
         <div className="flex items-center gap-3">
             <label className="flex-1 flex items-center gap-2 text-sm text-stone-700">
-                <input type="checkbox" checked={value !== ''} onChange={e => set(e.target.checked ? '0,00' : '')} className="w-4 h-4 accent-[#E1567A]" />
+                <input type="checkbox" checked={value !== ''} onChange={e => set(e.target.checked ? toField(usual ?? 0) : '')} className="w-4 h-4 accent-[#E1567A]" />
                 {label}
             </label>
             {value !== '' && (
@@ -203,7 +208,13 @@ export default function TicketDialog({ row, onClose, onSaved, onDelete }: {
                     {/* Extras and total */}
                     <section className="space-y-3">
                         {extra('Option pâtisserie', pastry, setPastry)}
-                        {extra('Frais de déplacement', travel, setTravel)}
+                        {extra('Frais de déplacement', travel, setTravel, travelFee)}
+                        {newFee && (
+                            <label className="flex items-center gap-2 pl-6 text-sm text-stone-600">
+                                <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="w-4 h-4 accent-[#E1567A]" />
+                                Toujours mettre ce montant pour {row.clientName}
+                            </label>
+                        )}
                         <div className="flex items-center justify-between border-t border-stone-100 pt-3">
                             <span className="text-sm font-semibold text-stone-700">Total à rembourser{receipts.length > 1 ? <span className="t-meta"> · {receipts.length} tickets</span> : ''}</span>
                             <span className="text-lg font-bold text-stone-900 tabular-nums">{euros(total)}</span>

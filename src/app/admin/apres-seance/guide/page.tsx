@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, Loader2 } from 'lucide-react';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { useToast } from '@/components/admin/useToast';
 import { useStaff } from '@/components/admin/StaffContext';
-import { DishList, WeekNote, type Dish, type Note } from '@/components/admin/apres/DishGuide';
+import { ApproveAll, DishList, WeekNote, type Dish, type Note } from '@/components/admin/apres/DishGuide';
 
 interface Data { weekStart: string; weekLabel: string; prevWeek: string; nextWeek: string; week: Note; closing: string; dishes: Dish[] }
 
@@ -87,9 +87,10 @@ function WeekGuide() {
                         <p className="text-[15px] text-stone-600">
                             {toCheck === 0
                                 ? `Les ${data.dishes.length} plats du menu sont prêts. Chaque client reçoit le guide de ses propres plats.`
-                                : `${toCheck === 1 ? '1 nouveau plat' : `${toCheck} nouveaux plats`} à vérifier. Touchez un plat, puis « C’est bon » ou « Modifier ».`}
+                                : `${toCheck === 1 ? '1 nouveau plat' : `${toCheck} nouveaux plats`} à vérifier. Validez tout, ou touchez un plat pour le lire et le modifier.`}
                         </p>
-                        <DishList key={data.weekStart} dishes={data.dishes} onSave={saveDish} />
+                        {toCheck > 0 && <ApproveAll onApprove={() => save({ approveWeek: data?.weekStart }, 'Tout le menu est validé')} />}
+                        <DishList key={`${data.weekStart}-${toCheck === 0}`} dishes={data.dishes} onSave={saveDish} />
                         {role === 'owner' && (
                             <div className="pt-2">
                                 <WeekNote weekStart={data.weekStart} note={data.week} closing={data.closing} onSave={save} onLoadPrevious={previousNote} />

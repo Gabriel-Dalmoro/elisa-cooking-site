@@ -33,6 +33,7 @@ interface ClientRow {
     notes: string | null;
     private_notes: string | null;
     chef_id?: string | null; // migration 006
+    travel_fee?: string | number | null; // migration 025
     is_booked_this_week: boolean | null;
     booking_day: string | null;
     created_at: string;
@@ -54,6 +55,7 @@ function rowToClient(row: ClientRow): ClientProfile {
         notes: row.notes || '',
         privateNotes: row.private_notes || '',
         chefId: row.chef_id || null,
+        travelFee: row.travel_fee == null ? null : Number(row.travel_fee),
         isBookedThisWeek: Boolean(row.is_booked_this_week),
         bookingDay: row.booking_day || undefined,
         createdAt: row.created_at
@@ -61,7 +63,7 @@ function rowToClient(row: ClientRow): ClientProfile {
 }
 
 export type ClientInput = Partial<Pick<ClientProfile,
-    'name' | 'phone' | 'email' | 'address' | 'accessCode' | 'allergies' | 'dislikes' | 'defaultDishCount' | 'personCount' | 'notes' | 'privateNotes' | 'chefId'
+    'name' | 'phone' | 'email' | 'address' | 'accessCode' | 'allergies' | 'dislikes' | 'defaultDishCount' | 'personCount' | 'notes' | 'privateNotes' | 'chefId' | 'travelFee'
 >>;
 
 /** Fields a chef may change on their own clients (they're in the kitchen and hear about changes first). */
@@ -82,8 +84,11 @@ function inputToRow(input: ClientInput): Record<string, unknown> {
     if (input.notes !== undefined) row.notes = input.notes.trim();
     if (input.privateNotes !== undefined) row.private_notes = input.privateNotes.trim();
     if (input.chefId !== undefined) row.chef_id = input.chefId || null;
+    if (input.travelFee !== undefined) row.travel_fee = input.travelFee || null;
     return row;
 }
+
+const explain = (message: string) => (/travel_fee/.test(message) ? 'Lancez la migration 025 dans Supabase.' : message);
 
 /** All clients, or only one chef's clients. */
 export async function listClients(chefId?: string): Promise<ClientProfile[]> {
@@ -134,7 +139,7 @@ export async function createClient(input: ClientInput & { name: string }): Promi
         .insert(row)
         .select('*')
         .single();
-    if (error) throw new Error(`Création du client impossible : ${error.message}`);
+    if (error) throw new Error(`Création du client impossible : ${explain(error.message)}`);
     return rowToClient(data as ClientRow);
 }
 
@@ -146,7 +151,7 @@ export async function updateClient(id: string, input: ClientInput): Promise<Clie
         .eq('id', id)
         .select('*')
         .maybeSingle();
-    if (error) throw new Error(`Mise à jour du client impossible : ${error.message}`);
+    if (error) throw new Error(`Mise à jour du client impossible : ${explain(error.message)}`);
     if (!data) throw new Error('Client introuvable');
     return rowToClient(data as ClientRow);
 }

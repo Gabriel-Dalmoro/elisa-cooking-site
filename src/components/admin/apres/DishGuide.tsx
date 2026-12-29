@@ -209,6 +209,20 @@ function DishRow({ dish, open, onToggle, onSave }: { dish: Dish; open: boolean; 
     );
 }
 
+/** « Tout valider »: the whole week's menu in one go, for every client. */
+export function ApproveAll({ onApprove }: { onApprove: () => Promise<unknown> }) {
+    const [busy, setBusy] = useState(false);
+    return (
+        <div className="space-y-1.5">
+            <button type="button" disabled={busy} onClick={async () => { setBusy(true); await onApprove(); setBusy(false); }}
+                className="w-full sm:w-auto h-12 px-6 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[15px] font-semibold flex items-center justify-center gap-2">
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Valider tout le menu de la semaine
+            </button>
+            <p className="text-sm text-stone-500">Une seule fois, pour tous vos clients. Vous pourrez toujours modifier un plat.</p>
+        </div>
+    );
+}
+
 export function DishList({ dishes, onSave }: { dishes: Dish[]; onSave: (d: Dish) => Promise<boolean> }) {
     // The first dish to check opens by itself: the chef sees right away what to look at
     const [open, setOpen] = useState<string | null>(() => dishes.find(d => d.source === 'template')?.name ?? null);

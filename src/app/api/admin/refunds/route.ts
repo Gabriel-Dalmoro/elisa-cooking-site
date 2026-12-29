@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireStaff } from '@/lib/auth';
-import { canAccessSession } from '@/lib/access';
+import { canAccessSession, isOwner } from '@/lib/access';
 import { getSession } from '@/lib/db/sessions';
-import { getClientById } from '@/lib/db/clients';
+import { getClientById, updateClient } from '@/lib/db/clients';
 import { saveRefund, type ReceiptInput } from '@/lib/db/refunds';
 
 /**
- * POST { sessionId, receipts: [{ id?, shop, amount, photo? }], pastryAmount, travelAmount }
+ * POST { sessionId, receipts: [{ id?, shop, amount, photo? }], pastryAmount, travelAmount, rememberTravel? }
  *   → saves the session's grocery refund and its receipts (the owner, or the chef who cooked it).
+ *     rememberTravel: the owner keeps this travel fee on the client, for their next refunds.
  *     photo: a JPEG data URL, already made small by the browser; an existing receipt without a new
  *     photo keeps its own. (The details on the document: /api/admin/apres-seance/coordonnees.)
  */
@@ -57,7 +58,14 @@ export async function POST(req: NextRequest) {
             pastryAmount: pastry,
             travelAmount: travel
         });
-        return NextResponse.json({ success: true, id: refund.id });
+        // The refund is saved whatever happens here
+        let warning: string | undefined;
+        if (body.rememberTravel === true && travel && client && isOwner(staff)) {
+            await updateClient(client.id, { travelFee: travel }).catch(e => {
+                warning = `Ticket enregistré, mais pas le montant habituel. ${e instanceof Error ? e.message : ''}`.trim();
+            });
+        }
+        return NextResponse.json({ success: true, id: refund.id, warning });
     } catch (e) {
         return err(e);
     }

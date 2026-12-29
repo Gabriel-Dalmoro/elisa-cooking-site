@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Check, CheckCircle2, Pencil, Plus, Repeat, Trash2, Wand2 } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, BookOpen, Pencil, Plus, Trash2, Wand2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import RecipeBoxes from '@/components/admin/RecipeBoxes';
 import { DishCategory, DishVariant, VaultRecipe, WeeklyDish } from '@/lib/types/cooking-ops';
@@ -123,7 +123,7 @@ export default function DishDietPanel({ dish, clients, vault, onChange }: Props)
                             <Wand2 className="w-3.5 h-3.5" /> Adapter ce plat
                         </button>
                         <button type="button" onClick={() => replace(issue.diets)} className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white text-stone-800 px-3 py-1.5 font-semibold">
-                            <Repeat className="w-3.5 h-3.5" /> Le remplacer par un autre plat
+                            <BookOpen className="w-3.5 h-3.5" /> Remplacer depuis la banque
                         </button>
                     </div>
                 </div>
@@ -185,6 +185,30 @@ export default function DishDietPanel({ dish, clients, vault, onChange }: Props)
     );
 }
 
+const searchable = (text: string) => text.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+type Fit = 'ok' | 'unknown' | 'no';
+const FIT_ORDER: Record<Fit, number> = { ok: 0, unknown: 1, no: 2 };
+// What a dish's category alone rules out, when its ingredients aren't written or not recognised
+const CATEGORY_CONFLICT: Partial<Record<DishCategory, DietKey[]>> = {
+    'Viande': ['vegetarien', 'vegan'],
+    'Poisson': ['vegetarien', 'vegan'],
+    'Végétarien': ['vegan']
+};
+
+/** Every recipe of the bank with how it suits these diets: suitable ones first, then by name. */
+function rankForDiets(vault: VaultRecipe[], diets: DietKey[]): { recipe: VaultRecipe; fit: Fit; why: string }[] {
+    return vault.map(recipe => {
+        const checkedOk = recipe.dietOk || [];
+        const asked = diets.filter(d => !checkedOk.includes(d));
+        const items = [...new Set(Object.values(dishConflicts(recipe, asked)).flat())] as string[];
+        const byCategory = asked.some(d => CATEGORY_CONFLICT[recipe.category]?.includes(d));
+        const written = Boolean(recipe.ingredients?.trim() || recipe.instructions?.join('').trim());
+        const fit: Fit = items.length > 0 || byCategory ? 'no' : written || asked.length === 0 ? 'ok' : 'unknown';
+        return { recipe, fit, why: items.slice(0, 3).join(', ') || (byCategory ? recipe.category : '') };
+    }).sort((a, b) => FIT_ORDER[a.fit] - FIT_ORDER[b.fit] || a.recipe.name.localeCompare(b.recipe.name, 'fr'));
+}
+
 function VariantEditor({ variant, dishName, diets, vault, onCancel, onSave }: {
     variant: DishVariant | null;
     dishName: string;
@@ -195,20 +219,26 @@ function VariantEditor({ variant, dishName, diets, vault, onCancel, onSave }: {
 }) {
     const [draft, setDraft] = useState<DishVariant | null>(null);
     const [vaultQuery, setVaultQuery] = useState('');
+    const [bankOpen, setBankOpen] = useState(false);
     // Start from the variant each time the dialog opens
     const [openedFor, setOpenedFor] = useState<string | null>(null);
     if (variant && openedFor !== variant.id) {
         setOpenedFor(variant.id);
         setDraft(variant);
         setVaultQuery('');
+        // « Remplacer depuis la banque » opens straight on the list
+        setBankOpen(variant.kind === 'replacement' && !variant.name);
     }
     if (!variant && openedFor !== null) setOpenedFor(null);
 
     const stillConflicting = useMemo(() => (draft ? dishConflicts(draft, draft.diets) : {}), [draft]);
-    const vaultMatches = useMemo(() => {
-        const q = vaultQuery.trim().toLowerCase();
-        return q ? vault.filter(r => r.name.toLowerCase().includes(q)).slice(0, 6) : [];
-    }, [vault, vaultQuery]);
+    // The whole bank, the dishes that suit these diets first
+    const diet = draft?.diets.join('|') || '';
+    const bank = useMemo(() => (bankOpen ? rankForDiets(vault, diet.split('|').filter(Boolean) as DietKey[]) : []), [bankOpen, vault, diet]);
+    const shown = useMemo(() => {
+        const q = searchable(vaultQuery);
+        return q ? bank.filter(b => searchable(b.recipe.name).includes(q)) : bank;
+    }, [bank, vaultQuery]);
 
     if (!draft) return null;
     const set = (patch: Partial<DishVariant>) => setDraft({ ...draft, ...patch });
@@ -245,34 +275,48 @@ function VariantEditor({ variant, dishName, diets, vault, onCancel, onSave }: {
                         </div>
                     </div>
 
-                    {draft.kind === 'replacement' && (
-                        <div className="relative">
-                            <p className="font-bold text-stone-700 mb-1.5">Reprendre une recette de la banque (optionnel)</p>
+                    {bankOpen ? (
+                        <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                                <p className="font-bold text-stone-700">Choisir dans la banque de recettes</p>
+                                <button type="button" onClick={() => setBankOpen(false)} className="text-stone-500 underline">Fermer la liste</button>
+                            </div>
                             <input
                                 value={vaultQuery}
                                 onChange={e => setVaultQuery(e.target.value)}
                                 placeholder="Rechercher un plat…"
+                                aria-label="Rechercher un plat dans la banque"
                                 className="w-full p-2.5 rounded-xl border border-stone-300 focus:ring-2 focus:ring-[#E1567A] focus:outline-none"
                             />
-                            {vaultMatches.length > 0 && (
-                                <ul className="mt-1 rounded-xl border border-stone-200 divide-y divide-stone-100 bg-white">
-                                    {vaultMatches.map(r => (
-                                        <li key={r.id}>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    set({ name: r.name, category: r.category, ingredients: r.ingredients || '', instructions: r.instructions || [], chefNotes: r.chefNotes || '' });
-                                                    setVaultQuery('');
-                                                }}
-                                                className="w-full text-left px-3 py-2 hover:bg-rose-50 font-semibold text-stone-800"
-                                            >
-                                                {r.name} <span className="font-normal text-stone-400">· {r.category}</span>
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
+                            <ul className="mt-1.5 rounded-xl border border-stone-200 divide-y divide-stone-100 bg-white max-h-72 overflow-y-auto">
+                                {shown.length === 0 && <li className="px-3 py-3 text-stone-500">Aucun plat trouvé.</li>}
+                                {shown.map(({ recipe: r, fit, why }) => (
+                                    <li key={r.id}>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                set({ kind: 'replacement', name: r.name, category: r.category, ingredients: r.ingredients || '', instructions: r.instructions || [], chefNotes: r.chefNotes || '' });
+                                                setVaultQuery('');
+                                                setBankOpen(false);
+                                            }}
+                                            className="w-full text-left px-3 py-2.5 hover:bg-rose-50 flex items-center justify-between gap-3"
+                                        >
+                                            <span className="min-w-0">
+                                                <span className="block text-sm font-semibold text-stone-800">{r.name}</span>
+                                                <span className="text-stone-500">{r.category}</span>
+                                            </span>
+                                            <span className={`shrink-0 max-w-[45%] text-right font-semibold ${fit === 'ok' ? 'text-emerald-700' : fit === 'no' ? 'text-amber-700' : 'text-stone-500'}`}>
+                                                {fit === 'ok' ? 'Convient' : fit === 'no' ? `Contient : ${why}` : 'Ingrédients à vérifier'}
+                                            </span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
                         </div>
+                    ) : (
+                        <button type="button" onClick={() => setBankOpen(true)} className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white text-stone-800 px-4 py-2 font-semibold hover:border-stone-400">
+                            <BookOpen className="w-3.5 h-3.5" /> {draft.kind === 'replacement' && draft.name ? 'Choisir un autre plat dans la banque' : 'Remplacer depuis la banque'}
+                        </button>
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">

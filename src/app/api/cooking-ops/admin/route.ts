@@ -29,6 +29,8 @@ function pickClientInput(body: Record<string, unknown>): ClientInput {
     if (body.defaultDishCount !== undefined) input.defaultDishCount = Number(body.defaultDishCount) || 4;
     if (body.personCount !== undefined) input.personCount = Number(body.personCount) || 2;
     if (body.chefId !== undefined) input.chefId = typeof body.chefId === 'string' && body.chefId ? body.chefId : null;
+    if (body.travelFee === null) input.travelFee = null;
+    else if (typeof body.travelFee === 'number' && body.travelFee >= 0 && body.travelFee < 10000) input.travelFee = Math.round(body.travelFee * 100) / 100;
     return input;
 }
 
