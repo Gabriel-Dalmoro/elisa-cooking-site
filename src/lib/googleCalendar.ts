@@ -281,11 +281,13 @@ async function getGoogleCalendarClient() {
 }
 
 /**
- * 1. PULL: Fetches Google Calendar events for the target week with Paris timezone safety.
+ * 1. PULL: Fetches Google Calendar events for the target week with Paris timezone safety
+ * (or for `range`, any number of days: every page of results is read).
  */
 export async function getUpcomingCalendarBookings(
     clients: ClientProfile[] = [], 
-    offsetWeeks = 0
+    offsetWeeks = 0,
+    range?: { startIso: string; endIso: string }
 ): Promise<{
     ok: boolean; // false = Google could not be reached / not configured (matches is then NOT the real list)
     error?: string;
@@ -301,23 +303,30 @@ export async function getUpcomingCalendarBookings(
             return { ok: false, error: 'Compte Google Calendar non configuré', matches: [], weekLabel: '', validBookingsCount: 0, ignoredBlocksCount: 0 };
         }
 
-        const { startIso, endIso, weekLabel } = getWeekBounds(offsetWeeks);
+        const { weekLabel, ...week } = getWeekBounds(offsetWeeks);
+        const { startIso, endIso } = range || week;
         const calendarId = process.env.GOOGLE_CALENDAR_ID || 'primary';
 
         // Query with Europe/Paris bounds (offset changes with summer/winter time)
         const timeMin = `${startIso}T00:00:00${getParisUtcOffset(startIso)}`;
         const timeMax = `${endIso}T23:59:59${getParisUtcOffset(endIso)}`;
 
-        const response = await calendar.events.list({
+        const readPage = async (pageToken?: string) => (await calendar.events.list({
             calendarId,
             timeMin,
             timeMax,
             singleEvents: true,
             orderBy: 'startTime',
-            timeZone: 'Europe/Paris'
-        });
-
-        const events = response.data.items || [];
+            timeZone: 'Europe/Paris',
+            maxResults: 1000,
+            pageToken
+        })).data;
+        let page = await readPage();
+        const events = [...(page.items || [])];
+        while (page.nextPageToken) {
+            page = await readPage(page.nextPageToken);
+            events.push(...(page.items || []));
+        }
         const results: CalendarBookingMatch[] = [];
 
         let validBookingsCount = 0;

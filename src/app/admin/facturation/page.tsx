@@ -21,6 +21,7 @@ interface Overview {
     trackingStart: string;
     groups: ClientBillingGroup[];
     allClients: { id: string; name: string }[];
+    unmatched: { id: string; date: string; title: string }[];
 }
 
 type Tab = 'todo' | 'history' | 'export';
@@ -60,18 +61,22 @@ export default function FacturationPage() {
     const { showToast, toastElement } = useToast();
     const { confirm, confirmDialog } = useConfirm();
 
-    const load = useCallback(async () => {
+    const [syncError, setSyncError] = useState(false);
+
+    // Opening the page re-reads Google Calendar, so no session is missing; actions just reload
+    const load = useCallback(async (sync = false) => {
         try {
-            const res = await fetch('/api/admin/invoicing', { cache: 'no-store' });
+            const res = await fetch(`/api/admin/invoicing${sync ? '?sync=1' : ''}`, { cache: 'no-store' });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data.error || 'Chargement impossible');
             setOverview(data);
+            if (sync) setSyncError(Boolean(data.syncError));
             setLoadError(null);
         } catch (e) {
             setLoadError(e instanceof Error ? e.message : 'Chargement impossible');
         }
     }, []);
-    useEffect(() => { load(); }, [load]);
+    useEffect(() => { load(true); }, [load]);
 
     const call = async (url: string, method: string, body: unknown, done?: string): Promise<{ invoice?: Invoice } | null> => {
         setBusy(true);
@@ -193,7 +198,8 @@ export default function FacturationPage() {
                 </div>
 
                 {loadError && <div className="bg-red-50 text-red-700 border border-red-200 p-4 rounded-2xl text-sm font-semibold">{loadError}</div>}
-                {!overview && !loadError && <div className="bg-white rounded-3xl p-10 text-center text-stone-500 border border-stone-200">Chargement…</div>}
+                {syncError && <div className="bg-amber-50 text-amber-900 border border-amber-300 p-4 rounded-2xl text-sm">Google Calendar n&apos;a pas répondu : des séances récentes peuvent manquer. Rechargez la page dans un instant.</div>}
+                {!overview && !loadError && <div className="bg-white rounded-3xl p-10 text-center text-stone-500 border border-stone-200">Lecture de votre agenda…</div>}
 
                 {overview && tab === 'todo' && (
                     <TodoList
@@ -316,6 +322,18 @@ function TodoList({ overview, onOpen, onTrackingStart, busy }: {
                         ))}
                     </div>
                 </div>
+            )}
+
+            {overview.unmatched.length > 0 && (
+                <details className="bg-white rounded-2xl border border-stone-200 p-4 text-sm">
+                    <summary className="cursor-pointer font-semibold text-stone-700">
+                        {overview.unmatched.length} événement{overview.unmatched.length > 1 ? 's' : ''} de votre agenda sans client
+                    </summary>
+                    <p className="mt-2 text-stone-600">Une séance manque ? Elle est peut-être ici. Dans Google Calendar, écrivez le nom du client comme sur sa fiche, puis rechargez cette page.</p>
+                    <ul className="mt-2 space-y-1 text-stone-700 max-h-60 overflow-y-auto">
+                        {overview.unmatched.map(u => <li key={u.id}><span className="text-stone-500">{formatDateFr(u.date)}</span> · {u.title}</li>)}
+                    </ul>
+                </details>
             )}
 
             <div className="text-[11px] text-stone-500 pt-3 flex flex-wrap items-center gap-2">

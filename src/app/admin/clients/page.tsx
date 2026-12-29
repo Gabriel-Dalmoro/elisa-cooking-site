@@ -36,6 +36,7 @@ import { useToast } from '@/components/admin/useToast';
 import { ClientProfile } from '@/lib/types/cooking-ops';
 import { allergyOptions } from '@/lib/allergies';
 import CustomAllergyInput from '@/components/CustomAllergyInput';
+import { parseAmount, toField } from '@/components/admin/refunds/shared';
 import { chefColor, chefName, useStaff } from '@/components/admin/StaffContext';
 
 interface ParsedCsvClient {
@@ -87,6 +88,7 @@ export default function ClientDirectoryPage() {
     const [formDislikes, setFormDislikes] = useState('');
     const [formNotes, setFormNotes] = useState('');
     const [formPrivateNotes, setFormPrivateNotes] = useState('');
+    const [formTravelFee, setFormTravelFee] = useState('');
     const [formChefId, setFormChefId] = useState('');
 
     // Elisa sees every client and assigns them to chefs; a chef sees only theirs (the server enforces it)
@@ -178,6 +180,7 @@ export default function ClientDirectoryPage() {
         setFormDislikes('');
         setFormNotes('');
         setFormPrivateNotes('');
+        setFormTravelFee('');
         setIsModalOpen(true);
     };
 
@@ -194,6 +197,7 @@ export default function ClientDirectoryPage() {
         setFormDislikes(client.dislikes || '');
         setFormNotes(client.notes || '');
         setFormPrivateNotes(client.privateNotes || '');
+        setFormTravelFee(toField(client.travelFee));
         setFormChefId(client.chefId || '');
         setIsModalOpen(true);
     };
@@ -201,6 +205,7 @@ export default function ClientDirectoryPage() {
     const handleSaveClient = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!formName.trim()) return;
+        const travelFee = parseAmount(formTravelFee) || null;
 
         try {
             setIsSaving(true);
@@ -220,7 +225,9 @@ export default function ClientDirectoryPage() {
                     dislikes: formDislikes,
                     notes: formNotes,
                     // Elisa only (a chef never receives nor sends these; the server ignores them from a chef)
-                    ...(isOwner ? { privateNotes: formPrivateNotes, chefId: formChefId || null } : {})
+                    ...(isOwner ? { privateNotes: formPrivateNotes, chefId: formChefId || null } : {}),
+                    // Sent only when it changed
+                    ...(isOwner && travelFee !== (editingClient?.travelFee ?? null) ? { travelFee } : {})
                 })
             });
 
@@ -1314,6 +1321,19 @@ export default function ClientDirectoryPage() {
                                 className="w-full p-2.5 rounded-xl border border-stone-300 focus:ring-2 focus:ring-[#E1567A] focus:outline-none"
                             />
                         </div>
+
+                        {isOwner && <div>
+                            <label htmlFor="travel-fee" className="font-semibold block text-stone-700 mb-1">Frais de déplacement (€ par séance)</label>
+                            <input
+                                id="travel-fee"
+                                inputMode="decimal"
+                                value={formTravelFee}
+                                onChange={e => setFormTravelFee(e.target.value)}
+                                placeholder="Vide = pas de frais"
+                                className="w-full p-2.5 rounded-xl border border-stone-300 focus:ring-2 focus:ring-[#E1567A] focus:outline-none"
+                            />
+                            <p className="text-[11px] text-stone-500 mt-1">Ajoutés tout seuls au remboursement des courses, à chaque séance.</p>
+                        </div>}
 
                         {isOwner && <div>
                             <label className="font-semibold block text-stone-700 mb-1">Notes privées (visibles par vous uniquement)</label>

@@ -3,11 +3,11 @@ import { getMonthGrid, getWeekBounds } from './dateUtils';
 import { listClients } from './db/clients';
 import { getMenu } from './db/menus';
 import { getSelectionsForWeek } from './db/selections';
-import { listSessions, replaceSessionsForRange, SessionInput } from './db/sessions';
+import { listSessions, replaceSessionsForRange, SessionInput, upsertSessions } from './db/sessions';
 import { alignSelectionToMenu } from './chosenDishes';
 import { withClientCounts } from './clientCounts';
 import { ensureSeriesSessions, listSeries, SessionSeries } from './db/series';
-import { getUpcomingCalendarBookings, matchEventToClient } from './googleCalendar';
+import { CalendarBookingMatch, getUpcomingCalendarBookings, matchEventToClient } from './googleCalendar';
 import { listLinkSends } from './db/linkSends';
 import { refundsForSessions } from './db/refunds';
 
@@ -115,6 +115,44 @@ export async function loadWeekOverview(offsetWeeks: number, chefId?: string) {
     };
 }
 
+/** Calendar events as sessions, each linked to the client its title names (or to none). */
+function eventsToSessions(matches: CalendarBookingMatch[], clients: ClientProfile[]): SessionInput[] {
+    return matches.filter(match => match.gcalEventId).map(match => {
+        const client = match.matchedClient || (match.extractedName ? matchEventToClient(match.extractedName, clients) : null);
+        return {
+            gcalEventId: match.gcalEventId,
+            clientId: client?.id || null,
+            calendarTitle: match.eventTitle,
+            displayName: client?.name || match.extractedName || `Client (${match.formattedSlot})`,
+            dateIso: match.dateIso,
+            timeSlot: match.timeSlot,
+            startsAt: match.startsAt,
+            endsAt: match.endsAt,
+            // The client's profile wins; numbers written in the event only help for an unknown client
+            dishCount: client?.defaultDishCount || match.extractedQuota || 4,
+            personCount: client?.personCount || match.extractedPeopleCount || 2
+        };
+    });
+}
+
+/**
+ * Brings every session of a date range up to date (Facturation): recurring sessions are created and
+ * Elisa's Google Calendar is read, so a week nobody opened in the planning is there too.
+ * Sessions whose event is gone are removed only from today on: a past one may still be to invoice,
+ * even if Elisa has tidied her calendar since.
+ */
+export async function syncRange(startIso: string, endIso: string, todayIso: string): Promise<{ ok: boolean; error?: string }> {
+    const clients = await listClients();
+    const result = await getUpcomingCalendarBookings(clients, 0, { startIso, endIso });
+    if (result.ok) {
+        const sessions = eventsToSessions(result.matches, clients);
+        await upsertSessions(sessions.filter(s => s.dateIso < todayIso));
+        await replaceSessionsForRange(todayIso, endIso, sessions.filter(s => s.dateIso >= todayIso));
+    }
+    await ensureSeriesSessions(endIso, clients);
+    return result.ok ? { ok: true } : { ok: false, error: result.error || 'Google Calendar injoignable' };
+}
+
 /**
  * Pulls the week from Google Calendar into the sessions table.
  * If Google can't be reached, the stored sessions are left untouched.
@@ -128,29 +166,9 @@ export async function syncWeekFromCalendar(offsetWeeks: number) {
         return { ok: false as const, error: result.error || 'Google Calendar injoignable', matchedCount: 0, unmatchedCount: 0, validBookingsCount: 0, ignoredBlocksCount: 0 };
     }
 
-    let matchedCount = 0;
-    let unmatchedCount = 0;
-    const sessions: SessionInput[] = [];
-
-    for (const match of result.matches) {
-        if (!match.gcalEventId) continue;
-        const client = match.matchedClient || (match.extractedName ? matchEventToClient(match.extractedName, clients) : null);
-        if (client) matchedCount++; else unmatchedCount++;
-
-        sessions.push({
-            gcalEventId: match.gcalEventId,
-            clientId: client?.id || null,
-            calendarTitle: match.eventTitle,
-            displayName: client?.name || match.extractedName || `Client (${match.formattedSlot})`,
-            dateIso: match.dateIso,
-            timeSlot: match.timeSlot,
-            startsAt: match.startsAt,
-            endsAt: match.endsAt,
-            // The client's profile wins; numbers written in the event only help for an unknown client
-            dishCount: client?.defaultDishCount || match.extractedQuota || 4,
-            personCount: client?.personCount || match.extractedPeopleCount || 2
-        });
-    }
+    const sessions = eventsToSessions(result.matches, clients);
+    const matchedCount = sessions.filter(s => s.clientId).length;
+    const unmatchedCount = sessions.length - matchedCount;
 
     await replaceSessionsForRange(startIso, endIso, sessions);
 

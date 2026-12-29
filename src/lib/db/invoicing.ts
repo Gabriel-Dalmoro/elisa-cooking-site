@@ -215,15 +215,26 @@ function toBillable(session: BookingSession, client: ClientProfile, billing: Cli
     };
 }
 
-/** Same client, same day, same slot (a booking entered twice): only one is billable. */
-function dedupe(sessions: BookingSession[]): BookingSession[] {
-    const seen = new Set<string>();
+const slotKey = (s: BookingSession) => `${s.clientId}|${s.dateIso}|${s.timeSlot}`;
+
+/**
+ * Sessions still to invoice. Same client, same day, same slot (a booking entered twice): only one
+ * is billable, and none once either copy is invoiced or marked « ne pas facturer ».
+ */
+function toInvoice(sessions: BookingSession[], handled: Set<string>): BookingSession[] {
+    const seen = new Set(sessions.filter(s => handled.has(s.id)).map(slotKey));
     return sessions.filter(s => {
-        const key = `${s.clientId}|${s.dateIso}|${s.timeSlot}`;
+        const key = slotKey(s);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
     });
+}
+
+/** The days Facturation looks at: from the start of tracking to the last upcoming session shown. */
+export async function billingRange(now = new Date()) {
+    const today = parisToday(now);
+    return { startIso: await getTrackingStart(), endIso: addDays(today, UPCOMING_DAYS), today };
 }
 
 export async function loadBillingOverview(now = new Date()) {
@@ -260,10 +271,14 @@ export async function loadBillingOverview(now = new Date()) {
         return group;
     };
 
-    for (const session of dedupe(sessions)) {
-        if (!session.clientId || handled.has(session.id)) continue;
-        const client = clientById.get(session.clientId);
-        if (!client) continue; // a calendar event that matches no client: nothing to invoice
+    // Calendar events that match no client can't be invoiced: listed apart, so none is missed in silence
+    const unmatched = sessions
+        .filter(s => !clientById.has(s.clientId) && !handled.has(s.id) && isCompleted(s, today, now))
+        .map(s => ({ id: s.id, date: s.dateIso, title: s.notes || s.clientName }))
+        .reverse();
+
+    for (const session of toInvoice(sessions.filter(s => clientById.has(s.clientId)), handled)) {
+        const client = clientById.get(session.clientId)!;
         const group = groupFor(client);
         const billable = toBillable(session, client, group.billing, today, now);
         (billable.completed ? group.completed : group.upcoming).push(billable);
@@ -284,6 +299,7 @@ export async function loadBillingOverview(now = new Date()) {
     return {
         today,
         trackingStart,
+        unmatched,
         groups: [...groups.values()].sort(compareByDue),
         allClients: clients.map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'fr'))
     };
@@ -585,9 +601,9 @@ export async function exportRows(from: string, to: string, now = new Date()): Pr
         });
     }
 
-    const handled = new Set(billed.map(b => b.session_id));
-    for (const session of dedupe(sessions)) {
-        if (!session.clientId || handled.has(session.id)) continue;
+    const handled = new Set(billed.map(b => b.session_id).filter((id): id is string => Boolean(id)));
+    for (const session of toInvoice(sessions, handled)) {
+        if (!session.clientId) continue;
         const client = clientById.get(session.clientId);
         if (!client) continue;
         if (session.dateIso < trackingStart || !isCompleted(session, today, now)) continue; // only what is really to invoice

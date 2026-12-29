@@ -15,6 +15,7 @@ export interface ClientProfile {
     notes?: string; // Kitchen & equipment notes (operational, visible to the client's chef)
     privateNotes?: string; // Owner only — never sent to a chef
     chefId?: string | null; // Chef in charge of this client (staff user id), null = Elisa
+    travelFee?: number | null; // Usual « Frais de déplacement » in euros, added to each grocery refund (null = none)
     isBookedThisWeek?: boolean;
     bookingDay?: string;
     createdAt: string;

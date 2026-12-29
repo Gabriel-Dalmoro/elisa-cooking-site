@@ -59,7 +59,7 @@ export function dietsFromAllergies(allergies: string[]): DietKey[] {
         if (/\bporc\b/.test(a)) found.add('sans-porc');
         if (/lactose|laitage|produit laitier/.test(a)) found.add('sans-lactose');
         if (/vegan|vegetalien/.test(a)) found.add('vegan');
-        else if (/vegetarien/.test(a)) found.add('vegetarien');
+        else if (/vegetarien|\b(vege|vegi|veggie)\b/.test(a)) found.add('vegetarien');
         if (/arachide|cacahuete/.test(a)) found.add('sans-arachides');
         if (/fruit a coque|fruits a coque/.test(a)) found.add('sans-fruits-a-coque');
         if (/crustace/.test(a)) found.add('sans-crustaces');

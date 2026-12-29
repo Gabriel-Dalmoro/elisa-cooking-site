@@ -7,13 +7,13 @@ import { useToast } from '@/components/admin/useToast';
 import { useConfirm } from '@/components/admin/useConfirm';
 import TicketDialog from '@/components/admin/refunds/TicketDialog';
 import DetailsDialog from '@/components/admin/apres/DetailsDialog';
-import { DishList, WeekNote, type Dish, type Note } from '@/components/admin/apres/DishGuide';
+import { ApproveAll, DishList, WeekNote, type Dish, type Note } from '@/components/admin/apres/DishGuide';
 import { euros, type Refund, type Row } from '@/components/admin/refunds/shared';
 
 interface Data {
     owner: boolean;
     groceries: boolean;
-    session: { id: string; dateIso: string; timeSlot: string; clientName: string };
+    session: { id: string; dateIso: string; timeSlot: string; clientName: string; clientId: string; travelFee: number | null };
     week: { start: string; label: string };
     dishes: Dish[];
     note: Note;
@@ -189,7 +189,7 @@ export default function SessionAfter({ params }: { params: Promise<{ sessionId: 
     const guideDone = dishes.length > 0 && toCheck === 0;
     const paid = refund?.status === 'paid';
     const row: Row = {
-        sessionId: session.id, sessionDate: session.dateIso, timeSlot: session.timeSlot, clientId: '', clientName: session.clientName,
+        sessionId: session.id, sessionDate: session.dateIso, timeSlot: session.timeSlot, clientId: session.clientId, clientName: session.clientName,
         clientEmail: '', assignedTo: null, refund
     };
     const bankNeeded = groceries && data.bank && data.bank.missing.length > 0;
@@ -212,7 +212,8 @@ export default function SessionAfter({ params }: { params: Promise<{ sessionId: 
                                     ? `Comment garder et réchauffer ses ${dishes.length} plats. Tout est prêt.`
                                     : `${toCheck === 1 ? '1 nouveau plat' : `${toCheck} nouveaux plats`} à vérifier. Une fois validé, le plat revient tout seul les prochaines fois.`}
                             </p>
-                            <DishList dishes={dishes} onSave={saveDish} />
+                            {toCheck > 0 && <ApproveAll onApprove={() => saveGuide({ approveWeek: data.week.start, sessionId }, 'Tout le menu est validé')} />}
+                            <DishList key={String(toCheck === 0)} dishes={dishes} onSave={saveDish} />
                             {data.owner && (
                                 <div className="pt-1">
                                     <WeekNote weekStart={data.week.start} note={data.note} closing={data.closing} onSave={saveGuide} onLoadPrevious={previousNote} />
@@ -300,8 +301,8 @@ export default function SessionAfter({ params }: { params: Promise<{ sessionId: 
             </ol>
 
             {ticket && (
-                <TicketDialog row={row} onClose={() => setTicket(false)} onDelete={removeRefund}
-                    onSaved={async () => { setTicket(false); showToast('Ticket enregistré', 'check'); await changed(); }} />
+                <TicketDialog row={row} travelFee={session.travelFee} canRemember={data.owner && Boolean(session.clientId)} onClose={() => setTicket(false)} onDelete={removeRefund}
+                    onSaved={async (_id, warning) => { setTicket(false); showToast(warning || 'Ticket enregistré', warning ? 'error' : 'check'); await changed(); }} />
             )}
             {details && <DetailsDialog onClose={() => setDetails(false)} onSaved={async () => { setDetails(false); showToast('Coordonnées enregistrées', 'check'); await changed(); }} />}
             {toastElement}

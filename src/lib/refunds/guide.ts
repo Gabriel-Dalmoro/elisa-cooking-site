@@ -4,7 +4,7 @@ import { getSelectionsForWeek } from '../db/selections';
 import { addDaysIso } from '../db/series';
 import { getWeekStartForDate } from '../dateUtils';
 import { dishesOfSession } from '../sessionDishes';
-import { dishCards, dishKey, getClosing, getGuideWeek, guideDishes, type GuideDish, type GuideInput } from './reheat';
+import { dishCards, dishKey, getClosing, getGuideWeek, guideDishes, saveDishCard, type GuideDish, type GuideInput } from './reheat';
 import { chosenVersion, dietLabel } from '../diets';
 import type { BookingSession, WeeklyDish } from '../types/cooking-ops';
 import { buildGuidePdf, frDate, guideFileName } from './pdf';
@@ -35,6 +35,24 @@ export async function weekGuide(weekStart: string) {
         prevWeek: addDaysIso(weekStart, -7), nextWeek: addDaysIso(weekStart, 7),
         week, closing, dishes: await guideDishes(withVersions(menu.recipes))
     };
+}
+
+/**
+ * « Tout valider »: every dish of the week's menu (and of one session, whose dishes may be off the menu)
+ * still on the template gets it as its own card. Cards already written are never touched. Originals
+ * first: their diet versions then follow them, instead of getting a separate copy.
+ */
+export async function approveWeek(weekStart: string, session?: BookingSession): Promise<number> {
+    const toCheck = async () => {
+        const [week, own] = await Promise.all([weekGuide(weekStart), session ? sessionGuideDishes(session) : Promise.resolve([])]);
+        const byKey = new Map([...week.dishes, ...own].filter(d => d.source === 'template').map(d => [dishKey(d.name), d]));
+        return [...byKey.values()];
+    };
+    const originals = (await toCheck()).filter(d => !d.versionOf);
+    await Promise.all(originals.map(d => saveDishCard(d.name, d)));
+    const versions = await toCheck();
+    await Promise.all(versions.map(d => saveDishCard(d.name, d)));
+    return originals.length + versions.length;
 }
 
 /** The whole week's guide as a PDF (every dish of the menu): to read it through before the sessions. */

@@ -36,7 +36,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ses
         return NextResponse.json({
             owner: isOwner(staff),
             groceries,
-            session: { id: session.id, dateIso: session.dateIso, timeSlot: session.timeSlot, clientName },
+            session: { id: session.id, dateIso: session.dateIso, timeSlot: session.timeSlot, clientName, clientId: client?.id || '', travelFee: client?.travelFee ?? null },
             week: { start: weekStart, label: menu.weekLabel },
             dishes, note, closing,
             refund: refund ? { ...refund, sessionId: session.id } : null,
